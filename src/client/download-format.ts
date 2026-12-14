@@ -1,6 +1,6 @@
 import { createElement, useEffect, useState } from 'react'
 import { createRoot } from 'react-dom/client'
-import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives'
+import { IconChevronDownOutlineRegular, Menu } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { t, type ShareLocale } from './i18n.ts'
 
 export type DownloadFormat = 'markdown' | 'html'
