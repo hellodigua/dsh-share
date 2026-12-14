@@ -6,6 +6,18 @@ import { describe, expect, it } from 'vitest'
 const require = createRequire(import.meta.url)
 const scope = new URL('../node_modules/@deepseek-ai/', import.meta.url)
 
+describe('React peer compatibility', () => {
+  it.each(['react', 'react-dom'])('%s accepts the shared React 18.2 floor and React 19', name => {
+    const range = require('../package.json').peerDependencies[name]
+    for (const version of ['18.2.0', '18.3.1', '19.0.0', require(`${name}/package.json`).version]) {
+      expect(satisfies(version, range)).toBe(true)
+    }
+    for (const version of ['18.1.0', '20.0.0']) {
+      expect(satisfies(version, range)).toBe(false)
+    }
+  })
+})
+
 describe('Cordis dependency compatibility', () => {
   it('installed DSH and Cordis packages resolve compatible Cordis peers', async () => {
     const failures: string[] = []

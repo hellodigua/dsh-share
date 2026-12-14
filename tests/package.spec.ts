@@ -50,9 +50,6 @@ describe('DSH 插件清单', () => {
       '@deepseek-ai/dsh-client-ui-primitives',
     ])
     expect(packageJson.engines.dsh).toBe('^0.3.0-rc.1')
-    for (const name of ['react', 'react-dom']) {
-      expect(packageJson.peerDependencies[name]).toBe('^18.2.0 || ^19.0.0')
-    }
     for (const name of packageJson.dsh.client.inject) {
       expect(packageJson.peerDependencies[name]).toBe('^0.3.0-rc.1')
       expect(packageJson.devDependencies[name]).toBe('0.3.0-rc.1')
