@@ -42,15 +42,9 @@ function createConverter(): TurndownService {
   return converter
 }
 
-/** 将与 PNG 相同的可见内容导出为按原会话顺序排列的 GFM Markdown。 */
-export async function createShareMarkdown(
-  messages: readonly ShareMessage[],
-  locale: 'zh' | 'en',
-  settings: ShareSettings,
-): Promise<{ markdown: string, missingImages: number }> {
+/** 按会话顺序将可见消息副本转换为 GFM Markdown。 */
+function renderMarkdown(snapshots: readonly ShareMessage[], locale: 'zh' | 'en'): string {
   const converter = createConverter()
-  const imageEmbedder = new ShareImageEmbedder()
-  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
   const parts = [locale === 'zh' ? '# 对话分享' : '# Shared conversation']
 
   for (const message of snapshots) {
@@ -60,6 +54,38 @@ export async function createShareMarkdown(
         : `> ${message.omittedBefore} conversation ${message.omittedBefore === 1 ? 'group was' : 'groups were'} omitted`)
     }
 
+    const content = message.elements
+      .map(element => converter.turndown(element).trim())
+      .filter(Boolean)
+      .join('\n\n')
+    parts.push(`${message.role === 'user'
+      ? locale === 'zh' ? '## 用户' : '## User'
+      : '## DeepSeek'}\n\n${content}`)
+    parts.push('---')
+  }
+
+  if (parts.at(-1) === '---') parts.pop()
+  return `${parts.join('\n\n')}\n`
+}
+
+/** 同步生成 Markdown，保留图片原地址，不读取附件。 */
+export function createShareMarkdown(
+  messages: readonly ShareMessage[],
+  locale: 'zh' | 'en',
+  settings: ShareSettings,
+): string {
+  return renderMarkdown(cloneShareMessages(messages, locale, settings.hideProcess), locale)
+}
+
+/** 下载时先在消息副本里内嵌临时图片，再生成 Markdown 并报告缺图数量。 */
+export async function createShareMarkdownDownload(
+  messages: readonly ShareMessage[],
+  locale: 'zh' | 'en',
+  settings: ShareSettings,
+): Promise<{ markdown: string, missingImages: number }> {
+  const imageEmbedder = new ShareImageEmbedder()
+  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
+  for (const message of snapshots) {
     for (const element of message.elements) {
       for (const image of element.querySelectorAll('img')) {
         try {
@@ -79,20 +105,10 @@ export async function createShareMarkdown(
         }
       }
     }
-
-    const content = message.elements
-      .map(element => converter.turndown(element).trim())
-      .filter(Boolean)
-      .join('\n\n')
-    parts.push(`${message.role === 'user'
-      ? locale === 'zh' ? '## 用户' : '## User'
-      : '## DeepSeek'}\n\n${content}`)
-    parts.push('---')
   }
 
-  if (parts.at(-1) === '---') parts.pop()
   return {
-    markdown: `${parts.join('\n\n')}\n`,
+    markdown: renderMarkdown(snapshots, locale),
     missingImages: imageEmbedder.missingImages,
   }
 }

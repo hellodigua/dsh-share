@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { createShareMarkdown } from '../src/client/markdown.ts'
+import { createShareMarkdown, createShareMarkdownDownload } from '../src/client/markdown.ts'
 import type { ShareMessage } from '../src/client/content.ts'
 
 afterEach(() => { vi.unstubAllGlobals() })
@@ -33,8 +33,8 @@ function assistant(turn: number, order: number, omittedBefore = 0, process = fal
 }
 
 describe('Markdown 导出', () => {
-  it('按问答组保留角色、列表、代码块和工具摘要，并标记不连续选择', async () => {
-    const { markdown } = await createShareMarkdown([
+  it('按问答组保留角色、列表、代码块和工具摘要，并标记不连续选择', () => {
+    const markdown = createShareMarkdown([
       user(1, 2),
       assistant(1, 3, 0, true),
       user(3, 6, 1),
@@ -61,7 +61,7 @@ describe('Markdown 导出', () => {
     element.dataset.chatFlowKind = 'user'
     element.innerHTML = '<button type="button" class="frame" data-variant="single"><img src="blob:dsh-share-attachment" alt="截图"></button><button>复制</button>'
 
-    const { markdown, missingImages } = await createShareMarkdown([
+    const { markdown, missingImages } = await createShareMarkdownDownload([
       { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -78,7 +78,7 @@ describe('Markdown 导出', () => {
     const element = document.createElement('div')
     element.innerHTML = '<img src="https://example.org/photo.webp" alt="外链图片">'
 
-    const result = await createShareMarkdown([
+    const result = await createShareMarkdownDownload([
       { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -94,7 +94,7 @@ describe('Markdown 导出', () => {
     const element = document.createElement('div')
     element.innerHTML = '<p>保留正文</p><img src="blob:dsh-share-too-large" alt="大图">'
 
-    const result = await createShareMarkdown([
+    const result = await createShareMarkdownDownload([
       { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -110,7 +110,7 @@ describe('Markdown 导出', () => {
     const element = document.createElement('div')
     element.innerHTML = '<p>保留正文</p><img src="blob:dsh-share-unavailable" alt="不可用">'
 
-    const result = await createShareMarkdown([
+    const result = await createShareMarkdownDownload([
       { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -124,7 +124,7 @@ describe('Markdown 导出', () => {
     const element = document.createElement('div')
     element.innerHTML = '<button type="button" class="R_Yw7q_error" data-variant="single">图片加载失败，点击重试</button>'
 
-    const result = await createShareMarkdown([
+    const result = await createShareMarkdownDownload([
       { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -134,11 +134,11 @@ describe('Markdown 导出', () => {
     expect(result.markdown).not.toContain('<button')
   })
 
-  it('底层转换器仍能处理单独的用户或回答片段', async () => {
-    const { markdown: onlyUser } = await createShareMarkdown([
+  it('底层转换器仍能处理单独的用户或回答片段', () => {
+    const onlyUser = createShareMarkdown([
       user(2, 4),
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
-    const { markdown: onlyAssistant } = await createShareMarkdown([
+    const onlyAssistant = createShareMarkdown([
       assistant(2, 5),
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
 
@@ -148,8 +148,8 @@ describe('Markdown 导出', () => {
     expect(onlyAssistant).not.toContain('## 用户')
   })
 
-  it('不展示过程时同步移除 Think、工具调用和中间回答', async () => {
-    const { markdown } = await createShareMarkdown([
+  it('不展示过程时同步移除 Think、工具调用和中间回答', () => {
+    const markdown = createShareMarkdown([
       assistant(1, 3, 0, true),
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: true })
 
@@ -159,13 +159,13 @@ describe('Markdown 导出', () => {
     expect(markdown).not.toContain('中间回答')
   })
 
-  it('按 alpha.3 的过程成员标记保留展开状态下的最终回答', async () => {
+  it('按 alpha.3 的过程成员标记保留展开状态下的最终回答', () => {
     const message = assistant(2, 5, 0, true)
     const [intermediate, tool, answer] = message.elements
     intermediate?.setAttribute('data-turn-process-member', 'true')
     tool?.setAttribute('data-turn-process-member', 'true')
 
-    const { markdown } = await createShareMarkdown([
+    const markdown = createShareMarkdown([
       message,
     ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: true })
 
