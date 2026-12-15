@@ -115,6 +115,15 @@ function clickHeaderShare(runtime: ShareRuntime, source: HTMLButtonElement): voi
   button.props.onClick({ currentTarget: source })
 }
 
+async function readBlobText(blob: Blob): Promise<string> {
+  return await new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(String(reader.result))
+    reader.onerror = () => reject(reader.error)
+    reader.readAsText(blob)
+  })
+}
+
 function triggerShareAction(
   tail: HTMLElement,
   runtime: ShareRuntime,
@@ -145,6 +154,7 @@ afterEach(() => {
   document.head.innerHTML = ''
   window.localStorage.clear()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 describe('分享按钮运行时', () => {
@@ -643,8 +653,10 @@ describe('分享按钮运行时', () => {
     ) as HTMLButtonElement
     expect(markdownButton.disabled).toBe(false)
     markdownButton.click()
-    expect(createdBlobs.some(blob => blob.type.startsWith('text/markdown'))).toBe(true)
+    expect(markdownButton.disabled).toBe(true)
+    await vi.waitFor(() => expect(createdBlobs.some(blob => blob.type.startsWith('text/markdown'))).toBe(true))
     expect(downloadedFilename).toBe('dsh-测试对话.md')
+    await vi.waitFor(() => expect(markdownButton.disabled).toBe(false))
 
     await vi.waitFor(() => expect(fixture.scroll.querySelector('[data-dsh-share-format-trigger]')).not.toBeNull())
     fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-format-trigger]')!.click()
@@ -682,6 +694,115 @@ describe('分享按钮运行时', () => {
     dialogFooter.querySelector<HTMLButtonElement>('[data-dsh-share-download]')!.click()
     expect(downloadedFilename).toBe('dsh-测试对话.png')
 
+    runtime.dispose()
+  })
+
+  it('选中后才加载的图片会更新受影响轮次，卸载后三种导出仍保留图片', async () => {
+    const createdBlobs: Blob[] = []
+    Object.defineProperty(URL, 'createObjectURL', {
+      configurable: true,
+      value: vi.fn((blob: Blob) => {
+        createdBlobs.push(blob)
+        return `blob:dsh-share-${createdBlobs.length}`
+      }),
+    })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    vi.spyOn(window.HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+      headers: { 'content-type': 'image/png' },
+    })))
+
+    const rendered: HTMLElement[] = []
+    const renderImage = vi.fn(async (element: HTMLElement) => {
+      rendered.push(element)
+      return new Blob(['png'], { type: 'image/png' })
+    })
+    const fixture = createConversation()
+    addTurn(fixture, 'late-image', 1)
+    const prompt = fixture.column.querySelector<HTMLElement>('[data-chat-flow-kind="user"]')!
+    const preview = document.createElement('button')
+    preview.type = 'button'
+    preview.className = 'frame'
+    preview.dataset.variant = 'single'
+    preview.innerHTML = '<span>图片加载中…</span>'
+    prompt.append(preview)
+
+    const runtime = createShareRuntime(document, { renderImage })
+    clickHeaderShare(runtime, fixture.source)
+    preview.innerHTML = '<img src="blob:dsh-share-attachment" alt="迟到图片">'
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+    // 滚动卸载原消息后，已刷新的快照仍应可以导出。
+    prompt.remove()
+
+    const downloadButton = fixture.scroll.querySelector<HTMLButtonElement>(
+      '[data-dsh-share-selection-download]',
+    )!
+    downloadButton.click()
+    await vi.waitFor(() => {
+      expect(createdBlobs.some(blob => blob.type.startsWith('text/markdown'))).toBe(true)
+    })
+    const markdownBlob = createdBlobs.find(blob => blob.type.startsWith('text/markdown'))!
+    const markdown = await readBlobText(markdownBlob)
+    expect(markdown).toContain('![迟到图片](data:image/png;base64,AQID)')
+
+    await vi.waitFor(() => {
+      expect(fixture.scroll.querySelector('[data-dsh-share-format-trigger]')).not.toBeNull()
+    })
+    fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-format-trigger]')!.click()
+    await vi.waitFor(() => expect(document.querySelector('[role="menu"]')).not.toBeNull())
+    const htmlOption = [...document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')]
+      .find(item => item.textContent?.includes('HTML'))!
+    htmlOption.click()
+    await vi.waitFor(() => {
+      expect(fixture.scroll.querySelector('[data-dsh-share-format-trigger]')!.textContent).toBe('HTML')
+    })
+    downloadButton.click()
+    await vi.waitFor(() => {
+      expect(createdBlobs.some(blob => blob.type.startsWith('text/html'))).toBe(true)
+    })
+    const htmlBlob = createdBlobs.find(blob => blob.type.startsWith('text/html'))!
+    const html = await readBlobText(htmlBlob)
+    expect(html).toContain('data:image/png;base64,AQID')
+
+    fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')!.click()
+    await vi.waitFor(() => expect(renderImage).toHaveBeenCalledOnce())
+    expect(rendered[0]?.querySelector('img')?.getAttribute('src')).toBe('blob:dsh-share-attachment')
+    expect(rendered[0]?.querySelector('[data-dsh-share-select-region], [data-dsh-share-turn-select]')).toBeNull()
+
+    runtime.dispose()
+  })
+
+  it('取消勾选后图片才加载完成时，重新选择会取用新快照', async () => {
+    const rendered: HTMLElement[] = []
+    const renderImage = vi.fn(async (element: HTMLElement) => {
+      rendered.push(element)
+      return new Blob(['png'], { type: 'image/png' })
+    })
+    const fixture = createConversation()
+    addTurn(fixture, 'reselect-image', 1)
+    const prompt = fixture.column.querySelector<HTMLElement>('[data-chat-flow-kind="user"]')!
+    const preview = document.createElement('button')
+    preview.type = 'button'
+    preview.className = 'frame'
+    preview.dataset.variant = 'single'
+    preview.innerHTML = '<span>图片加载中…</span>'
+    prompt.append(preview)
+
+    const runtime = createShareRuntime(document, { renderImage })
+    clickHeaderShare(runtime, fixture.source)
+    const selectButton = fixture.scroll.querySelector<HTMLButtonElement>(
+      '[data-dsh-share-turn-select][data-turn-id="1"]',
+    )!
+    selectButton.click()
+    expect(runtime.selectionFor('session-1').getSnapshot().count).toBe(0)
+
+    preview.innerHTML = '<img src="https://example.org/late.png" alt="迟到图片">'
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+    selectButton.click()
+    fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')!.click()
+    await vi.waitFor(() => expect(renderImage).toHaveBeenCalledOnce())
+
+    expect(rendered[0]?.querySelector('img')?.getAttribute('src')).toBe('https://example.org/late.png')
     runtime.dispose()
   })
 

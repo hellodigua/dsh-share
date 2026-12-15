@@ -51,6 +51,18 @@ function isImagePreviewButton(button: HTMLButtonElement): boolean {
   return !button.querySelector('svg, video, canvas, iframe, object, embed, input, textarea, select, [role="tooltip"]')
 }
 
+const IMAGE_PREVIEW_VARIANTS = new Set(['single', 'tile', 'thumbnail'])
+const IMAGE_LOAD_FAILED_LABEL = /(?:加载失败|加载失敗|failed to load|load(?:ing)? failed|could not (?:be )?load|no se pudo cargar|n'a pas pu être chargée|konnte nicht geladen|не удалось загрузить|não foi carregada|読み込めませんでした)/i
+
+/** 宿主加载失败时会把图片预览换成重试按钮，按 DSH 的图片变体和错误标记识别它。 */
+function isImageLoadFailureButton(button: HTMLButtonElement): boolean {
+  if (button.hasAttribute('data-dsh-share-button') || button.querySelector('img')) return false
+  if (!IMAGE_PREVIEW_VARIANTS.has(button.dataset.variant ?? '')) return false
+  if ([...button.classList].some(name => /error/i.test(name))) return true
+  const label = `${button.textContent ?? ''} ${button.getAttribute('aria-label') ?? ''} ${button.getAttribute('title') ?? ''}`
+  return IMAGE_LOAD_FAILED_LABEL.test(label)
+}
+
 /** 图片预览只去掉按钮的交互语义，保留宿主运行时 class 和数据属性所提供的布局。 */
 function makeImagePreviewStatic(button: HTMLButtonElement): void {
   const replacement = button.ownerDocument.createElement('span')
@@ -61,6 +73,19 @@ function makeImagePreviewStatic(button: HTMLButtonElement): void {
   }
   applyStyles(replacement, { boxSizing: 'border-box' })
   replacement.append(...button.childNodes)
+  button.replaceWith(replacement)
+}
+
+function makeImageLoadFailureStatic(button: HTMLButtonElement, locale: 'zh' | 'en'): void {
+  const replacement = button.ownerDocument.createElement('span')
+  for (const attribute of button.attributes) {
+    if (attribute.name === 'class' || attribute.name === 'style' || attribute.name.startsWith('data-')) {
+      replacement.setAttribute(attribute.name, attribute.value)
+    }
+  }
+  replacement.dataset.dshShareImageFailure = ''
+  replacement.textContent = locale === 'zh' ? '加载失败' : 'Load failed'
+  applyStyles(replacement, { boxSizing: 'border-box' })
   button.replaceWith(replacement)
 }
 
@@ -144,6 +169,7 @@ export function cloneShareMessage(
   }
   for (const button of clone.querySelectorAll<HTMLButtonElement>('button')) {
     if (isImagePreviewButton(button)) makeImagePreviewStatic(button)
+    else if (isImageLoadFailureButton(button)) makeImageLoadFailureStatic(button, locale)
   }
   for (const element of clone.querySelectorAll<HTMLElement>(
     'button, input, textarea, select, [data-dsh-share-button], [role="tooltip"]',

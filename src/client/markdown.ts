@@ -2,6 +2,7 @@ import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import type { ShareMessage } from './content.ts'
 import { cloneShareMessages } from './card.ts'
+import { missingImagePlaceholder, ShareImageEmbedder } from './image-embed.ts'
 import type { ShareSettings } from './settings.ts'
 
 function createConverter(): TurndownService {
@@ -34,23 +35,49 @@ function createConverter(): TurndownService {
       return body ? `\n\n${body}\n\n` : ''
     },
   })
+  converter.addRule('dsh-image-placeholder', {
+    filter: node => node.hasAttribute('data-dsh-share-image-placeholder'),
+    replacement: (_content, node) => node.textContent ?? '',
+  })
   return converter
 }
 
 /** 将与 PNG 相同的可见内容导出为按原会话顺序排列的 GFM Markdown。 */
-export function createShareMarkdown(
+export async function createShareMarkdown(
   messages: readonly ShareMessage[],
   locale: 'zh' | 'en',
   settings: ShareSettings,
-): string {
+): Promise<{ markdown: string, missingImages: number }> {
   const converter = createConverter()
+  const imageEmbedder = new ShareImageEmbedder()
+  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
   const parts = [locale === 'zh' ? '# 对话分享' : '# Shared conversation']
 
-  for (const message of cloneShareMessages(messages, locale, settings.hideProcess)) {
+  for (const message of snapshots) {
     if (message.omittedBefore > 0) {
       parts.push(locale === 'zh'
         ? `> 中间省略 ${message.omittedBefore} 组对话`
         : `> ${message.omittedBefore} conversation ${message.omittedBefore === 1 ? 'group was' : 'groups were'} omitted`)
+    }
+
+    for (const element of message.elements) {
+      for (const image of element.querySelectorAll('img')) {
+        try {
+          const protocol = new URL(image.getAttribute('src') ?? '', image.ownerDocument.baseURI).protocol
+          if (protocol !== 'blob:' && protocol !== 'dsh-app:') continue
+        } catch {
+          continue
+        }
+        const data = await imageEmbedder.embed(image)
+        if (data === undefined) {
+          const placeholder = element.ownerDocument.createElement('span')
+          placeholder.dataset.dshShareImagePlaceholder = ''
+          placeholder.textContent = missingImagePlaceholder(locale)
+          image.replaceWith(placeholder)
+        } else {
+          image.setAttribute('src', data)
+        }
+      }
     }
 
     const content = message.elements
@@ -64,5 +91,8 @@ export function createShareMarkdown(
   }
 
   if (parts.at(-1) === '---') parts.pop()
-  return `${parts.join('\n\n')}\n`
+  return {
+    markdown: `${parts.join('\n\n')}\n`,
+    missingImages: imageEmbedder.missingImages,
+  }
 }

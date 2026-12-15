@@ -3,12 +3,10 @@ import type { ShareMessage } from './content.ts'
 import type { ShareSettings } from './settings.ts'
 import { applyHtmlExportTheme } from './export-theme.ts'
 import { HTML_STYLE } from './html-style.ts'
+import { missingImagePlaceholder, ShareImageEmbedder } from './image-embed.ts'
 
 const TAGS = new Set('div p span br hr h1 h2 h3 h4 h5 h6 strong b em i u s del blockquote pre code ul ol li table thead tbody tfoot tr th td caption a sub sup details summary'.split(' '))
 const DROP = new Set('script style link meta base iframe object embed form input button textarea select template svg canvas audio video source'.split(' '))
-const IMAGE_TYPE = /^image\/(png|jpeg|gif|webp|avif)$/i
-const MAX_IMAGE_BYTES = 8 * 1024 * 1024
-const MAX_TOTAL_BYTES = 32 * 1024 * 1024
 
 /** 只保留普通外部链接，排除宿主地址和携带认证参数的链接。 */
 function publicLink(value: string): string | undefined {
@@ -48,63 +46,23 @@ export async function createShareHtml(
   output.body.append(main)
   // 在异步资源读取前固定选择内容，避免宿主更新改变导出结果。
   const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
-  let missingImages = 0
-  let totalBytes = 0
-  let imageCount = 0
-  const deadline = Date.now() + 30000
-  const cache = new Map<string, { data: string, size: number }>()
+  const imageEmbedder = new ShareImageEmbedder()
 
   /** 限时限量读取栅格图片，不携带跨站认证信息或保留资源地址。 */
   async function embedImage(source: Element): Promise<Node> {
     const image = output.createElement('img')
     image.alt = source.getAttribute('alt') ?? ''
-    try {
-      const raw = source.getAttribute('src') ?? ''
-      const url = new URL(raw, document.baseURI)
-      if (!raw || !['http:', 'https:', 'blob:', 'data:', 'dsh-app:'].includes(url.protocol)) throw new Error('Unsupported image')
-      if (url.username || url.password || ++imageCount > 100) throw new Error('Image budget exceeded')
-      let cached = cache.get(url.href)
-      if (!cached) {
-        const remaining = deadline - Date.now()
-        if (remaining <= 0) throw new Error('Image deadline exceeded')
-        const response = await fetch(url.href, { credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error', signal: AbortSignal.timeout(Math.min(10000, remaining)) })
-        const type = response.headers.get('content-type')?.split(';')[0] ?? ''
-        if (!response.ok || !IMAGE_TYPE.test(type) || !response.body) throw new Error('Unsupported image')
-        const reader = response.body.getReader()
-        const chunks: Uint8Array<ArrayBuffer>[] = []
-        let size = 0
-        try {
-          while (true) {
-            const { done, value } = await reader.read()
-            if (done) break
-            size += value.byteLength
-            if (size > MAX_IMAGE_BYTES || totalBytes + size > MAX_TOTAL_BYTES) throw new Error('Image budget exceeded')
-            chunks.push(new Uint8Array(value))
-          }
-        } finally { await reader.cancel() }
-        const blob = new Blob(chunks, { type })
-        const data = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader()
-          reader.onload = () => resolve(String(reader.result))
-          reader.onerror = () => reject(new Error('Image encoding failed'))
-          reader.readAsDataURL(blob)
-        })
-        cached = { data, size }
-        cache.set(url.href, cached)
-      }
-      if (totalBytes + cached.size > MAX_TOTAL_BYTES) throw new Error('Image budget exceeded')
-      totalBytes += cached.size
-      image.src = cached.data
-      const height = Number.parseFloat(source.getAttribute('height') ?? (source as HTMLElement).style?.height ?? '')
-      if ((height > 0 && height <= 64) || source.getAttribute('src')?.includes('/api/dsh-emoji/assets/')) image.className = 'emoji'
-      return image
-    } catch {
-      missingImages++
+    const data = await imageEmbedder.embed(source)
+    if (data === undefined) {
       const placeholder = output.createElement('span')
       placeholder.className = 'notice'
-      placeholder.textContent = locale === 'zh' ? '[图片未能内嵌]' : '[Image could not be embedded]'
+      placeholder.textContent = missingImagePlaceholder(locale)
       return placeholder
     }
+    image.src = data
+    const height = Number.parseFloat(source.getAttribute('height') ?? (source as HTMLElement).style?.height ?? '')
+    if ((height > 0 && height <= 64) || source.getAttribute('src')?.includes('/api/dsh-emoji/assets/')) image.className = 'emoji'
+    return image
   }
 
   /** 从不复制宿主属性、内联样式或可执行节点。 */
@@ -121,6 +79,7 @@ export async function createShareHtml(
       if (source.hasAttribute('data-code-block-banner')) element.className = 'code-banner'
       else if (source.classList.contains('md-code-block')) element.className = 'code-block'
       else if (source.getAttribute('data-variant') === 'think') element.className = 'reasoning'
+      else if (source.hasAttribute('data-dsh-share-image-failure')) element.className = 'notice'
       if (tag === 'span' && source.closest('pre')) {
         const color = (source as HTMLElement).style.color
         if (/^(?:#[\da-f]{3,8}|rgba?\([\d\s.,%]+\)|[a-z]+)$/i.test(color)) element.style.color = color
@@ -162,5 +121,8 @@ export async function createShareHtml(
     section.append(content)
     main.append(section)
   }
-  return { html: `<!doctype html>\n${output.documentElement.outerHTML}`, missingImages }
+  return {
+    html: `<!doctype html>\n${output.documentElement.outerHTML}`,
+    missingImages: imageEmbedder.missingImages,
+  }
 }
