@@ -11,7 +11,7 @@ import {
   type TurnContent,
 } from './dom.ts'
 import { getDocumentLocale, t, type ShareLocale } from './i18n.ts'
-import { createShareMarkdown } from './markdown.ts'
+import { createShareMarkdownDownload } from './markdown.ts'
 import { createShareHtml } from './html.ts'
 import { mountDownloadFormat, type DownloadFormat } from './download-format.ts'
 import {
@@ -119,29 +119,23 @@ function mutationNeedsSelectionRefresh(record: MutationRecord): boolean {
   return changedNodes.length === 0 || changedNodes.some(node => !isSelectionOwnedNode(node))
 }
 
+const IMAGE_STATE_SELECTOR = 'img, button[data-variant]'
+
+/** 检测消息内部的图片地址、预览和加载状态变更。 */
 function mutationTouchesImageState(record: MutationRecord): boolean {
   if (record.type === 'attributes') return record.target instanceof HTMLImageElement
   const target = record.target instanceof Element ? record.target : record.target.parentElement
-  if (target?.closest('img, button[data-variant]')) return true
+  if (target?.closest(IMAGE_STATE_SELECTOR)) return true
   return [...record.addedNodes, ...record.removedNodes].some(node =>
     node instanceof Element
-    && (node.matches('img, button[data-variant]') || node.querySelector('img, button[data-variant]') !== null),
+    && (node.matches(IMAGE_STATE_SELECTOR) || node.querySelector(IMAGE_STATE_SELECTOR) !== null),
   )
 }
 
-function addAffectedTurnIds(node: Node, ids: Set<string>): void {
-  const element = node instanceof Element ? node : node.parentElement
-  if (!element) return
-  const closest = element.closest<HTMLElement>('[data-dsh-share-select-turn-id]')
-  const closestId = closest?.dataset.dshShareSelectTurnId
-  if (closestId) ids.add(closestId)
-  if (element instanceof HTMLElement && element.dataset.dshShareSelectTurnId) {
-    ids.add(element.dataset.dshShareSelectTurnId)
-  }
-  for (const marked of element.querySelectorAll<HTMLElement>('[data-dsh-share-select-turn-id]')) {
-    const id = marked.dataset.dshShareSelectTurnId
-    if (id) ids.add(id)
-  }
+/** 整条消息被替换时，只有发生变化的消息根节点需要检查图片。 */
+function imageRootsChanged(previous: readonly HTMLElement[], current: readonly HTMLElement[]): boolean {
+  return previous.some((node, index) => node !== current[index] && node.querySelector(IMAGE_STATE_SELECTOR))
+    || current.some((node, index) => node !== previous[index] && node.querySelector(IMAGE_STATE_SELECTOR))
 }
 
 function makeButton(document: Document, dataName: string): HTMLButtonElement {
@@ -490,15 +484,20 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     const scroll = controller.scroll
     if (!scroll || !controller.snapshot.active) return
     for (const turn of selectableTurns(scroll)) {
-      const isNew = !controller.available.has(turn.id)
+      const previous = controller.available.get(turn.id)
       controller.available.set(turn.id, turn)
-      if (controller.dirtySnapshotTurns.delete(turn.id)) {
+      const imageUpdated = controller.dirtySnapshotTurns.delete(turn.id)
+      if (previous && controller.snapshots.has(turn.id) && (
+        imageUpdated
+        || imageRootsChanged(previous.content.prompts, turn.content.prompts)
+        || imageRootsChanged(previous.content.answers, turn.content.answers)
+      )) {
         controller.snapshots.delete(turn.id)
         if (controller.selected.has(turn.id)) {
           controller.selected.set(turn.id, snapshotTurn(controller, turn))
         }
       }
-      if (isNew && controller.selectNewTurns) {
+      if (!previous && controller.selectNewTurns) {
         controller.selected.set(turn.id, snapshotTurn(controller, turn))
       }
       attachSelectionButtons(controller, turn)
@@ -584,7 +583,7 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       htmlStatus.textContent = t(locale)[selectedFormat === 'markdown' ? 'markdownExporting' : 'htmlExporting']
       try {
         if (selectedFormat === 'markdown') {
-          const result = await createShareMarkdown(messages, locale, settings)
+          const result = await createShareMarkdownDownload(messages, locale, settings)
           if (!footer.isConnected) return
           downloadMarkdownFile(document, result.markdown, title)
           htmlStatus.textContent = result.missingImages ? t(currentLocale()).markdownMissingImages : ''
@@ -789,14 +788,10 @@ export function createShareRuntime(document: Document, options: InstallOptions =
         const relevant = records.filter(mutationNeedsSelectionRefresh)
         if (relevant.length === 0) return
         for (const record of relevant) {
-          if (!mutationTouchesImageState(record)) continue
-          const ids = new Set<string>()
-          addAffectedTurnIds(record.target, ids)
-          for (const node of [...record.addedNodes, ...record.removedNodes]) addAffectedTurnIds(node, ids)
-          if (ids.size === 0) {
-            for (const id of controller.available.keys()) ids.add(id)
-          }
-          for (const id of ids) controller.dirtySnapshotTurns.add(id)
+          if (!(record.target instanceof Element)) continue
+          const owner = record.target.closest<HTMLElement>('[data-dsh-share-select-turn-id]')
+          const id = owner?.dataset.dshShareSelectTurnId
+          if (id && mutationTouchesImageState(record)) controller.dirtySnapshotTurns.add(id)
         }
         scheduleRefresh(controller)
       })

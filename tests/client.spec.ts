@@ -5,6 +5,7 @@ import { Fragment } from 'react'
 import { IconShareOutlineRegular, Tooltip } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import {
   apply,
+  createShareMarkdown,
   createShareRuntime,
   ShareAction,
   ShareConversationAction,
@@ -158,6 +159,20 @@ afterEach(() => {
 })
 
 describe('分享按钮运行时', () => {
+  it('公开的 createShareMarkdown 同步返回可直接写入 Blob 的字符串', async () => {
+    const element = document.createElement('div')
+    element.innerHTML = '<p>正文</p><img src="blob:attachment" alt="截图">'
+    const fetcher = vi.fn()
+    vi.stubGlobal('fetch', fetcher)
+    const markdown: string = createShareMarkdown([
+      { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
+    ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
+
+    expect(await readBlobText(new Blob([markdown]))).toContain('正文')
+    expect(markdown).toContain('![截图](blob:attachment)')
+    expect(fetcher).not.toHaveBeenCalled()
+  })
+
   it.each([
     ['消息', 1, false],
     ['消息', 0, true],
@@ -575,6 +590,62 @@ describe('分享按钮运行时', () => {
     await new Promise(resolve => window.setTimeout(resolve, 0))
 
     expect(cloneNode).toHaveBeenCalledTimes(clonesAfterEntry)
+    runtime.dispose()
+  })
+
+  it('列表顶部加载带图历史时只为新增轮次建立快照', async () => {
+    const fixture = createConversation()
+    for (let turn = 2; turn <= 13; turn++) addTurn(fixture, String(turn), turn)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+    const cloneNode = vi.spyOn(window.Node.prototype, 'cloneNode')
+
+    fixture.column.insertAdjacentHTML('afterbegin', `
+      <div data-chat-flow-kind="user"><button data-variant="single"><img src="blob:history"></button></div>
+      <div data-chat-flow-kind="assistant-step">回答</div>
+      <div data-chat-flow-kind="turn-tail"><div data-turn-tail="1"></div></div>`)
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+
+    expect(runtime.selectionFor('session-1').getSnapshot().count).toBe(13)
+    expect(cloneNode).toHaveBeenCalledTimes(2)
+    runtime.dispose()
+  })
+
+  it('输入区新增图片不影响已选消息快照', async () => {
+    const fixture = createConversation()
+    addTurn(fixture, 'first', 1)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+    const cloneNode = vi.spyOn(window.Node.prototype, 'cloneNode')
+
+    fixture.scroll.querySelector('[data-composer-seat]')!.append(document.createElement('img'))
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+
+    expect(cloneNode).not.toHaveBeenCalled()
+    runtime.dispose()
+  })
+
+  it('替换带图消息和更新图片地址时只刷新该轮快照', async () => {
+    const fixture = createConversation()
+    addTurn(fixture, 'first', 1)
+    addTurn(fixture, 'second', 2)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+    const cloneNode = vi.spyOn(window.Node.prototype, 'cloneNode')
+
+    const prompt = document.createElement('div')
+    prompt.dataset.chatFlowKind = 'user'
+    prompt.innerHTML = '<img src="blob:first">'
+    fixture.column.querySelector('[data-chat-flow-kind="user"]')!.replaceWith(prompt)
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+    expect(cloneNode).toHaveBeenCalledTimes(2)
+    expect(cloneNode.mock.contexts).toContain(prompt)
+
+    cloneNode.mockClear()
+    prompt.querySelector('img')!.src = 'blob:second'
+    await new Promise(resolve => window.setTimeout(resolve, 0))
+    expect(cloneNode).toHaveBeenCalledTimes(2)
+    expect(cloneNode.mock.contexts).toContain(prompt)
     runtime.dispose()
   })
 
