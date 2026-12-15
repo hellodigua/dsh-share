@@ -49,6 +49,20 @@ describe('Markdown 导出', () => {
     expect(markdown.indexOf('问题 1')).toBeLessThan(markdown.indexOf('回答 3'))
   })
 
+  it('保留用户消息图片预览按钮中的图片', () => {
+    const element = document.createElement('div')
+    element.dataset.chatFlowKind = 'user'
+    element.innerHTML = '<button type="button" class="frame" data-variant="single"><img src="https://example.org/shot.webp" alt="截图"></button><button>复制</button>'
+
+    const markdown = createShareMarkdown([
+      { elements: [element], role: 'user', turn: 1, order: 1, omittedBefore: 0 },
+    ], 'zh', { width: 'tablet', fontSize: 'normal', hideProcess: false })
+
+    expect(markdown).toContain('![截图](https://example.org/shot.webp)')
+    expect(markdown).not.toContain('复制')
+    expect(markdown).not.toContain('<button')
+  })
+
   it('底层转换器仍能处理单独的用户或回答片段', () => {
     const onlyUser = createShareMarkdown([
       user(2, 4),

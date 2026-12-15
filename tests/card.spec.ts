@@ -2,7 +2,7 @@
 
 import { afterEach, describe, expect, it } from 'vitest'
 import { SHARE_DARK_BACKGROUND, SHARE_LIGHT_BACKGROUND } from '../src/client/background.ts'
-import { createShareCard } from '../src/client/card.ts'
+import { cloneShareMessage, createShareCard } from '../src/client/card.ts'
 import type { ShareMessage } from '../src/client/content.ts'
 import { STYLE_TEXT } from '../src/client/styles.ts'
 
@@ -111,6 +111,43 @@ describe('分享图片卡片', () => {
     expect(card.element.querySelector('[data-dsh-share-message-group="assistant"]')?.childElementCount).toBe(1)
     card.dispose()
     expect(document.querySelector('[data-dsh-share-card-host]')).toBeNull()
+  })
+
+  it('保留用户消息图片预览按钮中的图片，只移除普通操作按钮', () => {
+    const prompt = document.createElement('div')
+    prompt.dataset.chatFlowKind = 'user'
+    prompt.innerHTML = `
+      <div class="gallery">
+        <button type="button" class="frame" data-variant="single" style="width: 120px; height: 40px" title="打开原图" aria-label="打开原图">
+          <img src="https://example.org/attachment.webp" alt="截图">
+        </button>
+        <button type="button" class="frame" data-variant="tile" style="width: 64px; height: 64px">
+          <img src="https://example.org/second.png" alt="第二张图片">
+        </button>
+        <button type="button" class="copy" aria-label="复制"><img src="https://example.org/icon.png" alt="">复制</button>
+        <button type="button" class="branch" aria-label="分支"><svg></svg></button>
+      </div>`
+    const before = prompt.outerHTML
+
+    const clone = cloneShareMessage(prompt, 'zh')
+
+    expect([...clone.querySelectorAll('img')].map(image => image.getAttribute('src'))).toEqual([
+      'https://example.org/attachment.webp',
+      'https://example.org/second.png',
+    ])
+    expect(clone.querySelector('button')).toBeNull()
+    expect(clone.textContent).not.toContain('复制')
+    expect(clone.querySelector('svg')).toBeNull()
+    const preview = clone.querySelector<HTMLElement>('[data-variant="single"]')!
+    expect(preview.tagName).toBe('SPAN')
+    expect(preview.className).toBe('frame')
+    expect(preview.style.width).toBe('120px')
+    expect(preview.style.height).toBe('40px')
+    expect(preview.style.boxSizing).toBe('border-box')
+    for (const attribute of ['type', 'title', 'aria-label', 'role', 'tabindex']) {
+      expect(preview.hasAttribute(attribute)).toBe(false)
+    }
+    expect(prompt.outerHTML).toBe(before)
   })
 
   it('保留工具调用摘要和文件路径，但移除展开内容', () => {
