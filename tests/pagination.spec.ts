@@ -18,7 +18,7 @@ function fixture(heights: number[], turns = heights.map((_, index) => index + 1)
     answer.textContent = `answer-${turn}`
     answer.dataset.testHeight = String(height)
     return [
-      { elements: [question], role: 'user', turn, order: turn * 2, omittedBefore: index ? turn - turns[index - 1]! - 1 : 0 },
+      { elements: [question], role: 'user', turn, order: turn * 2, omittedBefore: index ? Math.max(0, turn - turns[index - 1]! - 1) : 0 },
       { elements: [answer], role: 'assistant', turn, order: turn * 2 + 1, omittedBefore: 0 },
     ]
   })
@@ -90,6 +90,16 @@ describe('按完整问答分页', () => {
       pages.dispose()
     }
     expect(card.element.parentElement!.children).toHaveLength(1)
+  })
+
+  it('同轮插话即使跨过目标高度也跟随原提问分页', async () => {
+    const card = fixture([4300, 1200, 1500], [1, 1, 2])
+    const pages = await createSharePages(card.element)
+    try {
+      expect(pages.elements.map(turnsOnPage)).toEqual([['1', '1'], ['2']])
+    } finally {
+      pages.dispose()
+    }
   })
 
   it('末尾短页并入前页后恢复真实组间分隔，并只保留一个页脚', async () => {

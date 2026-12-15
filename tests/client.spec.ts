@@ -439,6 +439,24 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
+  it('同轮补充提问共用一对勾选框，点击插话切换整轮选择', () => {
+    const fixture = createConversation()
+    addTurn(fixture, 'first', 1, true)
+    const steering = document.createElement('div')
+    steering.dataset.chatFlowKind = 'steering'
+    steering.textContent = '补充提问'
+    fixture.column.querySelector('[data-chat-flow-kind="tool-call"]')!.after(steering)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+
+    const selection = runtime.selectionFor('session-1')
+    expect(selection.getSnapshot()).toMatchObject({ count: 1, total: 1 })
+    expect(fixture.scroll.querySelectorAll('[data-dsh-share-turn-select]')).toHaveLength(2)
+    steering.click()
+    expect(selection.getSnapshot()).toMatchObject({ count: 0, total: 1 })
+    runtime.dispose()
+  })
+
   it('点击问题或回答正文会切换整组选择，并阻止原内容交互穿透', () => {
     const fixture = createConversation()
     addTurn(fixture, 'first', 1, true)

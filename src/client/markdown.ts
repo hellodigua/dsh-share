@@ -1,7 +1,7 @@
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import type { ShareMessage } from './content.ts'
-import { cloneShareMessage, visibleAssistantElements } from './card.ts'
+import { cloneShareMessages } from './card.ts'
 import type { ShareSettings } from './settings.ts'
 
 function createConverter(): TurndownService {
@@ -37,18 +37,6 @@ function createConverter(): TurndownService {
   return converter
 }
 
-function convertMessages(
-  converter: TurndownService,
-  messages: readonly HTMLElement[],
-  locale: 'zh' | 'en',
-  hideReasoning = false,
-): string {
-  return messages
-    .map(message => converter.turndown(cloneShareMessage(message, locale, hideReasoning)).trim())
-    .filter(Boolean)
-    .join('\n\n')
-}
-
 /** 将与 PNG 相同的可见内容导出为按原会话顺序排列的 GFM Markdown。 */
 export function createShareMarkdown(
   messages: readonly ShareMessage[],
@@ -58,22 +46,17 @@ export function createShareMarkdown(
   const converter = createConverter()
   const parts = [locale === 'zh' ? '# 对话分享' : '# Shared conversation']
 
-  for (const message of messages) {
+  for (const message of cloneShareMessages(messages, locale, settings.hideProcess)) {
     if (message.omittedBefore > 0) {
       parts.push(locale === 'zh'
         ? `> 中间省略 ${message.omittedBefore} 组对话`
         : `> ${message.omittedBefore} conversation ${message.omittedBefore === 1 ? 'group was' : 'groups were'} omitted`)
     }
 
-    const elements = message.role === 'assistant'
-      ? visibleAssistantElements(message.elements, settings.hideProcess)
-      : message.elements
-    const content = convertMessages(
-      converter,
-      elements,
-      locale,
-      message.role === 'assistant' && settings.hideProcess,
-    )
+    const content = message.elements
+      .map(element => converter.turndown(element).trim())
+      .filter(Boolean)
+      .join('\n\n')
     parts.push(`${message.role === 'user'
       ? locale === 'zh' ? '## 用户' : '## User'
       : '## DeepSeek'}\n\n${content}`)

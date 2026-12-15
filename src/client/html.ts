@@ -1,4 +1,4 @@
-import { cloneShareMessage, visibleAssistantElements } from './card.ts'
+import { cloneShareMessages } from './card.ts'
 import type { ShareMessage } from './content.ts'
 import type { ShareSettings } from './settings.ts'
 import { applyHtmlExportTheme } from './export-theme.ts'
@@ -47,13 +47,7 @@ export async function createShareHtml(
   applyHtmlExportTheme(output.body, messages.flatMap(message => message.elements))
   output.body.append(main)
   // 在异步资源读取前固定选择内容，避免宿主更新改变导出结果。
-  const snapshots = messages.map(message => ({
-    role: message.role,
-    omittedBefore: message.omittedBefore,
-    elements: (message.role === 'assistant'
-      ? visibleAssistantElements(message.elements, settings.hideProcess) : message.elements)
-      .map(element => cloneShareMessage(element, locale, message.role === 'assistant' && settings.hideProcess)),
-  }))
+  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
   let missingImages = 0
   let totalBytes = 0
   let imageCount = 0

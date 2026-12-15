@@ -5,7 +5,7 @@ export interface ShareCard {
     dispose(): void;
 }
 export declare function cloneShareMessage(source: HTMLElement, locale: 'zh' | 'en', hideReasoning?: boolean): HTMLElement;
-/** 与图片和 Markdown 共用的回答过程过滤规则。 */
-export declare function visibleAssistantElements(elements: readonly HTMLElement[], hideProcess: boolean): HTMLElement[];
+/** 按同一规则为 PNG、Markdown 和 HTML 生成可见消息副本。 */
+export declare function cloneShareMessages(messages: readonly ShareMessage[], locale: 'zh' | 'en', hideProcess: boolean): ShareMessage[];
 export declare function createShareCard(document: Document, messages: readonly ShareMessage[], locale: 'zh' | 'en', settings?: ShareSettings): ShareCard;
 //# sourceMappingURL=card.d.ts.map
