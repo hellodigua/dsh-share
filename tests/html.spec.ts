@@ -100,6 +100,18 @@ describe('独立 HTML 导出', () => {
     expect(result.html).not.toContain('<img')
   })
 
+  it('宿主图片加载失败的重试按钮在 HTML 中变成静态占位', async () => {
+    const result = await createShareHtml(document, [message(
+      '<button type="button" class="R_Yw7q_error" data-variant="single" aria-label="图片加载失败，点击重试">图片加载失败，点击重试</button>',
+    )], 'zh', DEFAULT_SHARE_SETTINGS)
+
+    const parsed = new DOMParser().parseFromString(result.html, 'text/html')
+    expect(result.missingImages).toBe(0)
+    expect(parsed.querySelector('button')).toBeNull()
+    expect(parsed.querySelector('.notice')?.textContent).toBe('加载失败')
+    expect(result.html).not.toContain('点击重试')
+  })
+
   it('内嵌并复用栅格图片，移除srcset和请求凭据', async () => {
     const fetcher = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }))
     vi.stubGlobal('fetch', fetcher)

@@ -34,6 +34,17 @@ export interface RenderedTurn {
 export function snapshotElements(elements: readonly HTMLElement[]): HTMLElement[] {
   return elements.map(element => {
     const snapshot = element.cloneNode(true) as HTMLElement
+    for (const owned of snapshot.querySelectorAll(
+      '[data-dsh-share-select-region], [data-dsh-share-selection-footer]',
+    )) {
+      owned.remove()
+    }
+    for (const node of [snapshot, ...snapshot.querySelectorAll<HTMLElement>('*')]) {
+      delete node.dataset.dshShareSelectAnchor
+      delete node.dataset.dshShareSelectContent
+      delete node.dataset.dshShareSelectRangeRoot
+      delete node.dataset.dshShareSelectTurnId
+    }
     saveExportTheme(element, snapshot)
     return snapshot
   })

@@ -58,6 +58,7 @@ interface SessionSelection extends ObservableSnapshot<ShareSelectionSnapshot> {
   title?: string
   available: Map<string, SelectableTurn>
   contentClickHandler?: EventListener
+  dirtySnapshotTurns: Set<string>
   footer?: HTMLElement
   downloadFormat?: ReturnType<typeof mountDownloadFormat>
   listeners: Set<() => void>
@@ -116,6 +117,31 @@ function mutationNeedsSelectionRefresh(record: MutationRecord): boolean {
   if (isSelectionOwnedNode(record.target)) return false
   const changedNodes = [...record.addedNodes, ...record.removedNodes]
   return changedNodes.length === 0 || changedNodes.some(node => !isSelectionOwnedNode(node))
+}
+
+function mutationTouchesImageState(record: MutationRecord): boolean {
+  if (record.type === 'attributes') return record.target instanceof HTMLImageElement
+  const target = record.target instanceof Element ? record.target : record.target.parentElement
+  if (target?.closest('img, button[data-variant]')) return true
+  return [...record.addedNodes, ...record.removedNodes].some(node =>
+    node instanceof Element
+    && (node.matches('img, button[data-variant]') || node.querySelector('img, button[data-variant]') !== null),
+  )
+}
+
+function addAffectedTurnIds(node: Node, ids: Set<string>): void {
+  const element = node instanceof Element ? node : node.parentElement
+  if (!element) return
+  const closest = element.closest<HTMLElement>('[data-dsh-share-select-turn-id]')
+  const closestId = closest?.dataset.dshShareSelectTurnId
+  if (closestId) ids.add(closestId)
+  if (element instanceof HTMLElement && element.dataset.dshShareSelectTurnId) {
+    ids.add(element.dataset.dshShareSelectTurnId)
+  }
+  for (const marked of element.querySelectorAll<HTMLElement>('[data-dsh-share-select-turn-id]')) {
+    const id = marked.dataset.dshShareSelectTurnId
+    if (id) ids.add(id)
+  }
 }
 
 function makeButton(document: Document, dataName: string): HTMLButtonElement {
@@ -196,6 +222,7 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     const listeners = new Set<() => void>()
     const controller: SessionSelection = {
       available: new Map(),
+      dirtySnapshotTurns: new Set(),
       refreshScheduled: false,
       selected: new Map(),
       selectNewTurns: true,
@@ -323,6 +350,7 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     controller.available.clear()
     controller.selected.clear()
     controller.selectNewTurns = true
+    controller.dirtySnapshotTurns.clear()
     controller.snapshots.clear()
     publishSelection(controller, false)
     unsubscribeSelectionLocaleIfIdle()
@@ -464,6 +492,12 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     for (const turn of selectableTurns(scroll)) {
       const isNew = !controller.available.has(turn.id)
       controller.available.set(turn.id, turn)
+      if (controller.dirtySnapshotTurns.delete(turn.id)) {
+        controller.snapshots.delete(turn.id)
+        if (controller.selected.has(turn.id)) {
+          controller.selected.set(turn.id, snapshotTurn(controller, turn))
+        }
+      }
       if (isNew && controller.selectNewTurns) {
         controller.selected.set(turn.id, snapshotTurn(controller, turn))
       }
@@ -542,22 +576,28 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       if (!messages.length) return
       const locale = currentLocale()
       const title = controller.title
-      if (format === 'markdown') {
-        downloadMarkdownFile(document, createShareMarkdown(messages, locale, ensureDialog().settings), title)
-        htmlStatus.textContent = ''
-        return
-      }
+      const selectedFormat = format
+      const settings = ensureDialog().settings
       download.dataset.busy = 'true'
       download.disabled = true
       controller.downloadFormat?.update(locale, true)
-      htmlStatus.textContent = t(locale).htmlExporting
+      htmlStatus.textContent = t(locale)[selectedFormat === 'markdown' ? 'markdownExporting' : 'htmlExporting']
       try {
-        const result = await createShareHtml(document, messages, locale, ensureDialog().settings)
-        if (!footer.isConnected) return
-        downloadHtmlFile(document, result.html, title)
-        htmlStatus.textContent = result.missingImages ? t(currentLocale()).htmlMissingImages : ''
+        if (selectedFormat === 'markdown') {
+          const result = await createShareMarkdown(messages, locale, settings)
+          if (!footer.isConnected) return
+          downloadMarkdownFile(document, result.markdown, title)
+          htmlStatus.textContent = result.missingImages ? t(currentLocale()).markdownMissingImages : ''
+        } else {
+          const result = await createShareHtml(document, messages, locale, settings)
+          if (!footer.isConnected) return
+          downloadHtmlFile(document, result.html, title)
+          htmlStatus.textContent = result.missingImages ? t(currentLocale()).htmlMissingImages : ''
+        }
       } catch {
-        if (footer.isConnected) htmlStatus.textContent = t(currentLocale()).htmlExportFailed
+        if (footer.isConnected) {
+          htmlStatus.textContent = t(currentLocale())[selectedFormat === 'markdown' ? 'markdownExportFailed' : 'htmlExportFailed']
+        }
       } finally {
         delete download.dataset.busy
         download.disabled = controller.selected.size === 0
@@ -746,9 +786,26 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     const MutationObserverConstructor = document.defaultView?.MutationObserver
     if (MutationObserverConstructor) {
       controller.observer = new MutationObserverConstructor((records) => {
-        if (records.some(mutationNeedsSelectionRefresh)) scheduleRefresh(controller)
+        const relevant = records.filter(mutationNeedsSelectionRefresh)
+        if (relevant.length === 0) return
+        for (const record of relevant) {
+          if (!mutationTouchesImageState(record)) continue
+          const ids = new Set<string>()
+          addAffectedTurnIds(record.target, ids)
+          for (const node of [...record.addedNodes, ...record.removedNodes]) addAffectedTurnIds(node, ids)
+          if (ids.size === 0) {
+            for (const id of controller.available.keys()) ids.add(id)
+          }
+          for (const id of ids) controller.dirtySnapshotTurns.add(id)
+        }
+        scheduleRefresh(controller)
       })
-      controller.observer.observe(scroll, { childList: true, subtree: true })
+      controller.observer.observe(scroll, {
+        attributeFilter: ['src', 'srcset'],
+        attributes: true,
+        childList: true,
+        subtree: true,
+      })
     }
     preserveScrollPosition(scroll, scrollTop)
   }
@@ -782,6 +839,7 @@ export function createShareRuntime(document: Document, options: InstallOptions =
         cleanupSelectionDom(controller)
         controller.listeners.clear()
         controller.available.clear()
+        controller.dirtySnapshotTurns.clear()
         controller.selected.clear()
         controller.snapshots.clear()
       }

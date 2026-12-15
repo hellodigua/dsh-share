@@ -26,7 +26,7 @@ async function checkExports(messages: ShareMessage[], hideProcess: boolean, expe
   const settings = { ...DEFAULT_SHARE_SETTINGS, hideProcess }
   const card = createShareCard(document, messages, 'zh', settings)
   try {
-    const markdown = createShareMarkdown(messages, 'zh', settings)
+    const { markdown } = await createShareMarkdown(messages, 'zh', settings)
     const { html } = await createShareHtml(document, messages, 'zh', settings)
     const body = new DOMParser().parseFromString(html, 'text/html').body
     for (const text of [card.element.textContent, markdown, body.textContent]) {

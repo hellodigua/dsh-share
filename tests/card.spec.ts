@@ -150,6 +150,24 @@ describe('分享图片卡片', () => {
     expect(prompt.outerHTML).toBe(before)
   })
 
+  it('宿主图片加载失败时把重试按钮静态化为占位，不把图标当图片导出', () => {
+    const prompt = document.createElement('div')
+    prompt.innerHTML = `
+      <button type="button" class="R_Yw7q_error" data-variant="single" aria-label="图片加载失败，点击重试">图片加载失败，点击重试</button>
+      <button type="button" data-variant="thumbnail" aria-label="图片加载失败，点击重试" title="图片加载失败，点击重试"><span aria-hidden="true"><svg></svg></span></button>`
+
+    const clone = cloneShareMessage(prompt, 'zh')
+
+    expect(clone.querySelector('button')).toBeNull()
+    expect(clone.querySelector('svg')).toBeNull()
+    expect(clone.textContent?.match(/加载失败/g)).toHaveLength(2)
+    expect(clone.textContent).not.toContain('点击重试')
+    const placeholders = clone.querySelectorAll<HTMLElement>('[data-dsh-share-image-failure]')
+    expect(placeholders).toHaveLength(2)
+    expect([...placeholders].map(node => node.dataset.variant)).toEqual(['single', 'thumbnail'])
+    expect(placeholders[0]?.className).toContain('error')
+  })
+
   it('保留工具调用摘要和文件路径，但移除展开内容', () => {
     const prompt = document.createElement('div')
     prompt.textContent = '问题'
