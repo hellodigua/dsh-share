@@ -25,7 +25,8 @@ Adjust the image width, font size, and process visibility before downloading or 
 - Exports at 2× resolution by default, trying 1× or 0.5× for oversized images or failed renders while keeping the full content. If generation still fails, an error suggests reducing the font size or content, or exporting Markdown.
 - Preserves Markdown, code blocks, tables, images, and tool call summaries
 - Supports adjustable image widths and font sizes, with a scrollable preview for long images
-- Can hide reasoning and tool calls, leaving only the question and final answer
+- Exports follow-up prompts, replies, and intermediate steps in their original order. Each turn stays together for selection and pagination.
+- Hiding intermediate steps keeps only the last reply after each prompt and before the next one. Reasoning and tool calls alone leave no empty reply.
 
 Performance testing: Everyday chat keeps only the lightweight share actions. Selection processing and image generation start only when sharing, with optimizations for multi-turn conversations.
 

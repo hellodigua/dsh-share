@@ -3,10 +3,26 @@ import { saveExportTheme } from './export-theme.ts'
 export const TURN_TAIL_SELECTOR = '[data-turn-tail]'
 export const TURN_FLOW_SELECTOR = '[data-chat-flow-kind="turn-tail"]'
 
+export interface TurnBlock {
+  role: 'user' | 'assistant'
+  elements: HTMLElement[]
+}
+
 export interface TurnContent {
+  blocks: TurnBlock[]
   prompts: HTMLElement[]
   answers: HTMLElement[]
   tail: HTMLElement
+}
+
+/** 导出以片段顺序为准，选择锚点与公开的分类列表复用同一批节点。 */
+function turnContent(blocks: TurnBlock[], tail: HTMLElement): TurnContent {
+  return {
+    blocks,
+    prompts: blocks.flatMap(block => block.role === 'user' ? block.elements : []),
+    answers: blocks.flatMap(block => block.role === 'assistant' ? block.elements : []),
+    tail,
+  }
 }
 
 export interface RenderedTurn {
@@ -28,11 +44,10 @@ export function snapshotElements(elements: readonly HTMLElement[]): HTMLElement[
  * tail 保留原节点引用，只用于判断会话顺序；真正渲染的问答均使用脱离页面的副本。
  */
 export function snapshotTurnContent(content: TurnContent): TurnContent {
-  return {
-    prompts: snapshotElements(content.prompts),
-    answers: snapshotElements(content.answers),
-    tail: content.tail,
-  }
+  return turnContent(content.blocks.map(block => ({
+    role: block.role,
+    elements: snapshotElements(block.elements),
+  })), content.tail)
 }
 
 /**
@@ -43,10 +58,9 @@ export function findTurnContent(tail: HTMLElement): TurnContent | undefined {
   const flowTail = tail.closest<HTMLElement>(TURN_FLOW_SELECTOR)
   if (!flowTail) return undefined
 
-  const prompts: HTMLElement[] = []
-  const answers: HTMLElement[] = []
+  const blocks: TurnBlock[] = []
+  let answers: HTMLElement[] = []
   let sibling = flowTail.previousElementSibling
-  let foundStart = false
 
   while (sibling instanceof HTMLElement) {
     const kind = sibling.dataset.chatFlowKind
@@ -60,12 +74,14 @@ export function findTurnContent(tail: HTMLElement): TurnContent | undefined {
       answers.unshift(...[...members].filter(member =>
         member.dataset.chatFlowKind === 'assistant-step' || member.dataset.chatFlowKind === 'tool-call',
       ))
-    } else if (kind === 'steering') {
-      prompts.unshift(sibling)
-    } else if (kind === 'user') {
-      prompts.unshift(sibling)
-      foundStart = true
-      break
+    } else if (kind === 'steering' || kind === 'user') {
+      if (answers.length) blocks.push({ role: 'assistant', elements: answers })
+      blocks.push({ role: 'user', elements: [sibling] })
+      if (kind === 'user') {
+        const content = turnContent(blocks.reverse(), tail)
+        return content.answers.length ? content : undefined
+      }
+      answers = []
     } else if (kind === 'turn-tail') {
       break
     }
@@ -73,8 +89,7 @@ export function findTurnContent(tail: HTMLElement): TurnContent | undefined {
     sibling = sibling.previousElementSibling
   }
 
-  if (!foundStart || prompts.length === 0 || answers.length === 0) return undefined
-  return { prompts, answers, tail }
+  return undefined
 }
 
 /** 从官方 assistant-actions 插槽渲染的按钮定位并收集当前轮内容。 */

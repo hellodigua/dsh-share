@@ -1,6 +1,11 @@
 export declare const TURN_TAIL_SELECTOR = "[data-turn-tail]";
 export declare const TURN_FLOW_SELECTOR = "[data-chat-flow-kind=\"turn-tail\"]";
+export interface TurnBlock {
+    role: 'user' | 'assistant';
+    elements: HTMLElement[];
+}
 export interface TurnContent {
+    blocks: TurnBlock[];
     prompts: HTMLElement[];
     answers: HTMLElement[];
     tail: HTMLElement;

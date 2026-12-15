@@ -6,7 +6,6 @@ import {
   turnToShareMessages,
   type SelectedTurn,
 } from '../src/client/content.ts'
-import type { TurnContent } from '../src/client/dom.ts'
 
 function selected(turn: number): SelectedTurn {
   const prompt = document.createElement('div')
@@ -14,7 +13,12 @@ function selected(turn: number): SelectedTurn {
   const answer = document.createElement('div')
   answer.textContent = `回答 ${turn}`
   return {
-    content: { prompts: [prompt], answers: [answer], tail: document.createElement('div') },
+    content: {
+      blocks: [{ role: 'user', elements: [prompt] }, { role: 'assistant', elements: [answer] }],
+      prompts: [prompt],
+      answers: [answer],
+      tail: document.createElement('div'),
+    },
     id: String(turn),
     turn,
   }
@@ -36,20 +40,13 @@ describe('问答组多选排序', () => {
   })
 
   it('把单轮快速分享拆成连续的用户消息和回答消息', () => {
-    const prompt = document.createElement('div')
-    const answer = document.createElement('div')
-    const content: TurnContent = {
-      prompts: [prompt],
-      answers: [answer],
-      tail: document.createElement('div'),
-    }
-
+    const { content } = selected(7)
     const messages = turnToShareMessages(content, 7)
     expect(messages).toMatchObject([
       { role: 'user', turn: 7, order: 14, omittedBefore: 0 },
       { role: 'assistant', turn: 7, order: 15, omittedBefore: 0 },
     ])
-    expect(messages[0]?.elements).toEqual([prompt])
-    expect(messages[1]?.elements).toEqual([answer])
+    expect(messages[0]?.elements).toEqual(content.prompts)
+    expect(messages[1]?.elements).toEqual(content.answers)
   })
 })

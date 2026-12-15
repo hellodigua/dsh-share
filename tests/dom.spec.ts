@@ -2,7 +2,8 @@
 
 import { describe, expect, it } from 'vitest'
 import { findTurnContent, findTurnContentFromAction } from '../src/client/dom.ts'
-import { visibleAssistantElements, cloneShareMessage } from '../src/client/card.ts'
+import { cloneShareMessages, cloneShareMessage } from '../src/client/card.ts'
+import { turnToShareMessages } from '../src/client/content.ts'
 
 function renderFixture(): HTMLElement {
   document.body.innerHTML = `
@@ -36,7 +37,8 @@ describe('DSH 对话 DOM 适配', () => {
     const tail = document.querySelector<HTMLElement>('[data-turn-tail]')!
     const content = findTurnContent(tail)!
     expect(content.answers.map(item => item.id)).toEqual(['reasoning', 'tool', 'response'])
-    expect(visibleAssistantElements(content.answers, true).map(item => item.id)).toEqual(['response'])
+    const visible = cloneShareMessages(turnToShareMessages(content, 1), 'zh', true)
+    expect(visible[1]!.elements.map(item => item.id)).toEqual(['response'])
     const text = content.answers.map(item => cloneShareMessage(item, 'zh').textContent).join(' ')
     expect(text).toBe('思考 工具摘要 最终回答')
   })
@@ -46,6 +48,8 @@ describe('DSH 对话 DOM 适配', () => {
 
     expect(content?.prompts.map((item) => item.id)).toEqual(['user', 'steering'])
     expect(content?.answers.map((item) => item.id)).toEqual(['answer-1', 'tool-call', 'answer-2'])
+    expect(content?.blocks.map(block => block.elements.map(item => item.id)))
+      .toEqual([['user'], ['answer-1', 'tool-call'], ['steering'], ['answer-2']])
   })
 
   it('从官方操作插槽中的按钮找到当前轮内容', () => {

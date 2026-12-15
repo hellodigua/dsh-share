@@ -398,7 +398,7 @@ export function createShareRuntime(document: Document, options: InstallOptions =
   ): void => {
     const anchor = turn.questionAnchor
     anchor.dataset.dshShareSelectAnchor = ''
-    attachSelectionContent(turn, anchor, 'question')
+    for (const prompt of turn.content.prompts) attachSelectionContent(turn, prompt, 'question')
     let region = [...anchor.children].find(child =>
       child instanceof HTMLElement && child.dataset.dshShareSelectRegion === 'question') as HTMLElement | undefined
     if (!region) {

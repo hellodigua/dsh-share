@@ -140,27 +140,30 @@ export function cloneShareMessage(
   return clone
 }
 
-/** 与图片和 Markdown 共用的回答过程过滤规则。 */
-export function visibleAssistantElements(
-  elements: readonly HTMLElement[],
+/** 按同一规则为 PNG、Markdown 和 HTML 生成可见消息副本。 */
+export function cloneShareMessages(
+  messages: readonly ShareMessage[],
+  locale: 'zh' | 'en',
   hideProcess: boolean,
-): HTMLElement[] {
-  if (!hideProcess) return [...elements]
+): ShareMessage[] {
+  const visible: ShareMessage[] = []
+  for (const message of messages) {
+    if (!hideProcess || message.role === 'user') {
+      visible.push({ ...message, elements: message.elements.map(element => cloneShareMessage(element, locale)) })
+      continue
+    }
 
-  const assistantSteps = elements.filter(element =>
-    element.dataset.chatFlowKind === 'assistant-step' && element.dataset.chatGroupPart !== 'reasoning',
-  )
-  const explicitAnswers = assistantSteps.filter(element => element.dataset.turnProcessAnswer === 'true')
-  if (explicitAnswers.length > 0) return explicitAnswers
-
-  const hasTurnProcessMembers = elements.some(element => element.dataset.turnProcessMember === 'true')
-  if (hasTurnProcessMembers) {
-    const answers = assistantSteps.filter(element => element.dataset.turnProcessMember !== 'true')
-    if (answers.length > 0) return answers
+    // 每次插话都划分出独立回答段。跳过纯过程段，保留段内最后一条有正文的回复。
+    for (let index = message.elements.length - 1; index >= 0; index--) {
+      const step = message.elements[index]!
+      if (step.dataset.chatFlowKind !== 'assistant-step' || step.dataset.chatGroupPart === 'reasoning') continue
+      const answer = cloneShareMessage(step, locale, true)
+      if (!answer.textContent?.trim() && !answer.querySelector('img')) continue
+      visible.push({ ...message, elements: [answer] })
+      break
+    }
   }
-
-  // 未折叠的视图没有过程成员标记，以最后一个回答座位为准。
-  return assistantSteps.slice(-1)
+  return visible
 }
 
 function createBrandWordmark(document: Document): HTMLElement {
@@ -234,7 +237,8 @@ export function createShareCard(
     wordBreak: 'break-word',
   })
 
-  for (const [index, message] of messages.entries()) {
+  const visible = cloneShareMessages(messages, locale, settings.hideProcess)
+  for (const [index, message] of visible.entries()) {
     if (message.omittedBefore > 0) {
       const omission = document.createElement('div')
       omission.dataset.dshShareOmission = ''
@@ -253,7 +257,7 @@ export function createShareCard(
     messageSection.dataset.dshShareMessageGroup = message.role
     messageSection.dataset.dshShareTurn = String(message.turn)
     if (index > 0 && message.omittedBefore === 0) {
-      const previous = messages[index - 1]
+      const previous = visible[index - 1]
       applyStyles(messageSection, {
         borderTop: previous?.turn === message.turn
           ? '0'
@@ -263,18 +267,7 @@ export function createShareCard(
       })
     }
 
-    const visible = message.role === 'assistant'
-      ? visibleAssistantElements(message.elements, settings.hideProcess)
-      : message.elements
-    // 隐藏过程时，一条回答只保留最后一个 assistant-step，并从中移除 Think；
-    // 工具调用和中间步骤不会进入图片，用户消息不受该开关影响。
-    for (const element of visible) {
-      messageSection.append(cloneShareMessage(
-        element,
-        locale,
-        message.role === 'assistant' && settings.hideProcess,
-      ))
-    }
+    messageSection.append(...message.elements)
     card.append(messageSection)
   }
 
