@@ -78,6 +78,28 @@ describe('独立 HTML 导出', () => {
     expect(result.missingImages).toBe(1)
   })
 
+  it('内嵌用户消息图片预览按钮中的图片并移除按钮', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), {
+      headers: { 'content-type': 'image/png' },
+    })))
+    const result = await createShareHtml(document, [message('<button type="button" class="frame" data-variant="single"><img src="https://example.org/attachment.png" alt="截图"></button><button>复制</button>')], 'zh', DEFAULT_SHARE_SETTINGS)
+
+    const parsed = new DOMParser().parseFromString(result.html, 'text/html')
+    expect(result.missingImages).toBe(0)
+    expect(parsed.querySelector('img')?.getAttribute('src')).toBe('data:image/png;base64,AQID')
+    expect(parsed.querySelector('button')).toBeNull()
+    expect(result.html).not.toContain('复制')
+  })
+
+  it('图片预览按钮中的图片读取失败时仍保留占位', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('Network unavailable') }))
+    const result = await createShareHtml(document, [message('<button type="button" class="frame" data-variant="single"><img src="https://example.org/attachment.png" alt="截图"></button>')], 'zh', DEFAULT_SHARE_SETTINGS)
+
+    expect(result.missingImages).toBe(1)
+    expect(result.html).toContain('[图片未能内嵌]')
+    expect(result.html).not.toContain('<img')
+  })
+
   it('内嵌并复用栅格图片，移除srcset和请求凭据', async () => {
     const fetcher = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }))
     vi.stubGlobal('fetch', fetcher)

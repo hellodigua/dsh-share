@@ -44,6 +44,26 @@ function makeToolSummaryStatic(row: HTMLElement): void {
   }
 }
 
+/** 只把内容仅为图片的预览按钮视为可保留的图片容器，避免留下复制等操作按钮。 */
+function isImagePreviewButton(button: HTMLButtonElement): boolean {
+  if (button.hasAttribute('data-dsh-share-button') || !button.querySelector('img')) return false
+  if (normalizeText(button.textContent)) return false
+  return !button.querySelector('svg, video, canvas, iframe, object, embed, input, textarea, select, [role="tooltip"]')
+}
+
+/** 图片预览只去掉按钮的交互语义，保留宿主运行时 class 和数据属性所提供的布局。 */
+function makeImagePreviewStatic(button: HTMLButtonElement): void {
+  const replacement = button.ownerDocument.createElement('span')
+  for (const attribute of button.attributes) {
+    if (attribute.name === 'class' || attribute.name === 'style' || attribute.name.startsWith('data-')) {
+      replacement.setAttribute(attribute.name, attribute.value)
+    }
+  }
+  applyStyles(replacement, { boxSizing: 'border-box' })
+  replacement.append(...button.childNodes)
+  button.replaceWith(replacement)
+}
+
 /**
  * 工具卡片内部可能包含展开面板和终端输出；这里只克隆原生折叠摘要行。
  * 摘要的运行时 class、图标和内容结构会被保留，不依赖写死的 CSS Module 类名。
@@ -121,6 +141,9 @@ export function cloneShareMessage(
   for (const hoverRoot of clone.querySelectorAll<HTMLElement>('[data-time-hover-root]')) {
     const last = hoverRoot.lastElementChild
     if (last?.querySelector('button')) last.remove()
+  }
+  for (const button of clone.querySelectorAll<HTMLButtonElement>('button')) {
+    if (isImagePreviewButton(button)) makeImagePreviewStatic(button)
   }
   for (const element of clone.querySelectorAll<HTMLElement>(
     'button, input, textarea, select, [data-dsh-share-button], [role="tooltip"]',
