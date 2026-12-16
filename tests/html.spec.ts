@@ -112,12 +112,12 @@ describe('独立 HTML 导出', () => {
     expect(result.html).not.toContain('点击重试')
   })
 
-  it('内嵌并复用栅格图片，移除srcset和请求凭据', async () => {
+  it('内嵌并复用栅格图片，移除srcset，仅允许同源请求携带凭据', async () => {
     const fetcher = vi.fn(async () => new Response(new Uint8Array([1, 2, 3]), { headers: { 'content-type': 'image/png' } }))
     vi.stubGlobal('fetch', fetcher)
     const result = await createShareHtml(document, [message('<p>表情<img src="https://example.org/a.png" height="24" onerror="evil()" srcset="secret"><img src="https://example.org/a.png"></p>')], 'zh', DEFAULT_SHARE_SETTINGS)
     expect(fetcher).toHaveBeenCalledTimes(1)
-    expect(fetcher.mock.calls[0]).toEqual(['https://example.org/a.png', expect.objectContaining({ credentials: 'omit', referrerPolicy: 'no-referrer', redirect: 'error' })])
+    expect(fetcher.mock.calls[0]).toEqual(['https://example.org/a.png', expect.objectContaining({ credentials: 'same-origin', referrerPolicy: 'no-referrer', redirect: 'error' })])
     expect(result.html).toContain('data:image/png;base64,AQID')
     expect(result.html).toContain('class="emoji"')
     expect(result.html).not.toMatch(/https:\/\/example.org\/a|srcset|onerror/)

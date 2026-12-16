@@ -18,8 +18,20 @@ afterEach(() => {
 })
 
 describe('分享图渲染', () => {
+  it('只传递覆盖卡片视觉样式的白名单属性', async () => {
+    const { SHARE_IMAGE_STYLE_PROPERTIES } = await import('../src/client/preview-dialog.ts')
+    expect(new Set(SHARE_IMAGE_STYLE_PROPERTIES).size).toBe(SHARE_IMAGE_STYLE_PROPERTIES.length)
+    expect(SHARE_IMAGE_STYLE_PROPERTIES).toEqual(expect.arrayContaining([
+      'display', 'font', 'font-size', 'letter-spacing', 'border-block',
+      'border-block-start', 'border-block-end', 'border-inline', 'border-collapse',
+      '-webkit-font-smoothing', 'text-autospace', 'corner-shape', 'inset-block',
+      'inset-inline', 'flex-flow', 'place-content', 'list-style',
+    ]))
+    expect(SHARE_IMAGE_STYLE_PROPERTIES.indexOf('font')).toBeLessThan(SHARE_IMAGE_STYLE_PROPERTIES.indexOf('font-size'))
+  })
+
   it('没有问答边界的长图完整导出，不按像素裁切，并清理副本', async () => {
-    const { renderShareImage } = await import('../src/client/preview-dialog.ts')
+    const { SHARE_IMAGE_STYLE_PROPERTIES, renderShareImage } = await import('../src/client/preview-dialog.ts')
     const element = document.createElement('article')
     document.body.append(element)
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 768, height: 9000 } as DOMRect)
@@ -27,7 +39,13 @@ describe('分享图渲染', () => {
     toBlob.mockResolvedValue(blob)
     expect(await renderShareImage(element)).toBe(blob)
     expect(toBlob).toHaveBeenCalledOnce()
-    expect(toBlob.mock.calls[0]![1]).toMatchObject({ width: 768, height: 9000, pixelRatio: 2, skipAutoScale: true })
+    expect(toBlob.mock.calls[0]![1]).toMatchObject({
+      width: 768,
+      height: 9000,
+      pixelRatio: 2,
+      skipAutoScale: true,
+      includeStyleProperties: [...SHARE_IMAGE_STYLE_PROPERTIES],
+    })
     expect(toBlob.mock.calls[0]![0].style.transform).toBe('')
     expect(document.body.children).toHaveLength(1)
   })

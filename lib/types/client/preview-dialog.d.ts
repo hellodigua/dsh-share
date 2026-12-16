@@ -1,5 +1,11 @@
 import { type ShareLocale } from './i18n.ts';
 import { type ShareSettings } from './settings.ts';
+/**
+ * Keep per-node inline styles bounded while preserving the visual properties
+ * used by the share card. html-to-image otherwise inlines all ~1,000 computed
+ * properties on every cloned node.
+ */
+export declare const SHARE_IMAGE_STYLE_PROPERTIES: readonly ["display", "box-sizing", "width", "height", "max-width", "margin", "padding", "position", "inset-block", "inset-inline", "overflow", "object-fit", "table-layout", "gap", "flex-flow", "place-content", "place-items", "border", "border-block", "border-block-start", "border-block-end", "border-inline", "border-collapse", "border-radius", "corner-shape", "background-color", "color", "color-scheme", "fill", "stroke", "font", "font-size", "letter-spacing", "text-align", "vertical-align", "white-space", "word-break", "overflow-wrap", "text-autospace", "-webkit-font-smoothing", "list-style"];
 export type ImageRenderer = (element: HTMLElement) => Promise<Blob | Blob[]>;
 export declare function renderShareImage(element: HTMLElement): Promise<Blob | Blob[]>;
 export declare function downloadMarkdownFile(document: Document, markdown: string, title?: string): void;
