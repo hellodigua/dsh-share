@@ -33,12 +33,12 @@ export const SHARE_IMAGE_STYLE_PROPERTIES = [
   'position', 'inset-block', 'inset-inline', 'overflow', 'object-fit',
   'table-layout', 'gap', 'flex-flow', 'place-content', 'place-items',
   'border', 'border-block', 'border-block-start', 'border-block-end',
-  'border-inline', 'border-collapse', 'border-radius',
-  'corner-shape', 'background-color', 'color', 'color-scheme', 'fill', 'stroke',
+  'border-inline', 'border-left', 'border-collapse', 'border-radius', 'box-shadow',
+  'corner-shape', 'background-color', 'color', 'color-scheme', 'opacity', 'fill', 'stroke',
   // html-to-image applies its small font-size compatibility adjustment only
   // when font-size is listed explicitly, after the font shorthand.
   'font', 'font-size', 'letter-spacing', 'text-align', 'vertical-align', 'white-space',
-  'word-break', 'overflow-wrap', 'text-autospace', '-webkit-font-smoothing',
+  'word-break', 'overflow-wrap', 'text-overflow', 'text-autospace', '-webkit-font-smoothing',
   'list-style',
 ] as const
 

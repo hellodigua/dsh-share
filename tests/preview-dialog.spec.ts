@@ -26,6 +26,8 @@ describe('分享图渲染', () => {
       'border-block-start', 'border-block-end', 'border-inline', 'border-collapse',
       '-webkit-font-smoothing', 'text-autospace', 'corner-shape', 'inset-block',
       'inset-inline', 'flex-flow', 'place-content', 'list-style',
+      // 引用左线、工具图标显隐、附件名省略号和 diff 行侧线。
+      'border-left', 'opacity', 'text-overflow', 'box-shadow',
     ]))
     expect(SHARE_IMAGE_STYLE_PROPERTIES.indexOf('font')).toBeLessThan(SHARE_IMAGE_STYLE_PROPERTIES.indexOf('font-size'))
   })
