@@ -28,7 +28,9 @@ export class ShareImageEmbedder {
         const remaining = this.deadline - Date.now()
         if (remaining <= 0) throw new Error('Image deadline exceeded')
         const response = await fetch(url.href, {
-          credentials: 'omit',
+          // Same-origin images may need the session cookie; cross-origin
+          // images still never receive credentials in this mode.
+          credentials: 'same-origin',
           referrerPolicy: 'no-referrer',
           redirect: 'error',
           signal: AbortSignal.timeout(Math.min(MAX_FETCH_MS, remaining)),

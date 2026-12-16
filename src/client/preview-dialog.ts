@@ -23,6 +23,25 @@ const MAX_IMAGE_SIDE = 32767
 const MAX_IMAGE_AREA = 32 * 1024 * 1024
 const IMAGE_PIXEL_RATIOS = [2, 1, 0.5] as const
 
+/**
+ * Keep per-node inline styles bounded while preserving the visual properties
+ * used by the share card. html-to-image otherwise inlines all ~1,000 computed
+ * properties on every cloned node.
+ */
+export const SHARE_IMAGE_STYLE_PROPERTIES = [
+  'display', 'box-sizing', 'width', 'height', 'max-width', 'margin', 'padding',
+  'position', 'inset-block', 'inset-inline', 'overflow', 'object-fit',
+  'table-layout', 'gap', 'flex-flow', 'place-content', 'place-items',
+  'border', 'border-block', 'border-block-start', 'border-block-end',
+  'border-inline', 'border-collapse', 'border-radius',
+  'corner-shape', 'background-color', 'color', 'color-scheme', 'fill', 'stroke',
+  // html-to-image applies its small font-size compatibility adjustment only
+  // when font-size is listed explicitly, after the font shorthand.
+  'font', 'font-size', 'letter-spacing', 'text-align', 'vertical-align', 'white-space',
+  'word-break', 'overflow-wrap', 'text-autospace', '-webkit-font-smoothing',
+  'list-style',
+] as const
+
 export type ImageRenderer = (element: HTMLElement) => Promise<Blob | Blob[]>
 
 export async function renderShareImage(element: HTMLElement): Promise<Blob | Blob[]> {
@@ -31,6 +50,7 @@ export async function renderShareImage(element: HTMLElement): Promise<Blob | Blo
     imagePlaceholder: TRANSPARENT_IMAGE_PLACEHOLDER,
     skipFonts: true,
     skipAutoScale: true,
+    includeStyleProperties: [...SHARE_IMAGE_STYLE_PROPERTIES],
   }
   const cards = await createSharePages(element)
   const images: Blob[] = []
