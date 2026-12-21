@@ -9,6 +9,10 @@ function declarations(selector: string): string {
 }
 
 describe('分享界面主题契约', () => {
+  it('会话顶栏分享图标与宿主工具按钮使用相同的次级前景色', () => {
+    expect(declarations('[data-dsh-share-conversation]')).toContain('color: var(--dsw-alias-label-secondary, currentColor)')
+  })
+
   it('消息入口跟随官方圆角和内容字号增量', () => {
     const button = declarations('[data-dsh-share-button]')
     expect(button).toContain('border-radius: var(--dsw-radius-sm, 6px)')
