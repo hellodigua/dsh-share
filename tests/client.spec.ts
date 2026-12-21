@@ -116,6 +116,22 @@ function clickHeaderShare(runtime: ShareRuntime, source: HTMLButtonElement): voi
   button.props.onClick({ currentTarget: source })
 }
 
+/** 模拟可被本地控件先行消费的 Esc。 */
+function pressEscape(target: EventTarget = document.body, init: KeyboardEventInit = {}): KeyboardEvent {
+  const event = new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true, ...init })
+  target.dispatchEvent(event)
+  return event
+}
+
+/** 等待 React 挂载下载按钮和相邻的格式选择器。 */
+async function getDownloadButton(root: HTMLElement): Promise<HTMLButtonElement> {
+  return vi.waitFor(() => {
+    const button = root.querySelector<HTMLButtonElement>('[data-dsh-share-selection-download]')
+    expect(button).not.toBeNull()
+    return button!
+  })
+}
+
 async function readBlobText(blob: Blob): Promise<string> {
   return await new Promise((resolve, reject) => {
     const reader = new FileReader()
@@ -290,7 +306,6 @@ describe('分享按钮运行时', () => {
     expect(styleText).toContain('[data-dsh-share-selection-footer]')
     expect(styleText).toContain('height: 66px')
     expect(styleText).toContain('height: 108px')
-    expect(styleText).toContain('grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr) minmax(0, 1.3fr)')
     expect(styleText).not.toContain('[data-dsh-share-select]')
 
     for (const dispose of injectionDisposers) dispose()
@@ -325,7 +340,7 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
-  it('选择模式打开时跟随 DSH 语言刷新完整操作栏', () => {
+  it('选择模式打开时跟随 DSH 语言刷新完整操作栏', async () => {
     const fixture = createConversation()
     addTurn(fixture, 'one', 1)
     let locale: 'zh' | 'en' = 'zh'
@@ -345,25 +360,55 @@ describe('分享按钮运行时', () => {
 
     const footer = fixture.scroll.querySelector('[data-dsh-share-selection-footer]') as HTMLElement
     const selectAll = footer.querySelector<HTMLButtonElement>('[data-dsh-share-select-all]')
+    const markdown = await getDownloadButton(footer)
     const cancel = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-cancel]')
-    const markdown = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-download]')
     const create = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
     expect(selectAll?.ariaLabel).toBe('Select all')
     expect(selectAll?.textContent).toBe('Select all')
     expect(footer.querySelector('[data-dsh-share-selection-count]')?.textContent)
-      .toBe('1 conversation group selected')
+      .toBe('1 selected')
     expect(cancel?.textContent).toBe('Cancel')
-    expect(markdown?.ariaLabel).toBe('Download')
-    expect(markdown?.querySelector('[data-dsh-share-label="compact"]')?.textContent).toBe('Download')
+    expect(cancel?.getAttribute('aria-keyshortcuts')).toBe('Escape')
+    expect(cancel?.dataset.tooltip).toBe('Cancel')
+    expect(markdown.ariaLabel).toBe('Download Markdown')
+    expect(markdown.dataset.tooltip).toBe('Download Markdown')
     expect(create?.ariaLabel).toBe('Create image')
     expect(create?.querySelector('[data-dsh-share-label="wide"]')?.textContent).toBe('Create image')
+    expect(create?.querySelector('[data-dsh-share-label="compact"]')?.textContent).toBe('Image')
     expect([...fixture.scroll.querySelectorAll<HTMLButtonElement>('[data-dsh-share-turn-select]')]
       .every(button => button.ariaLabel === 'Unselect this conversation group')).toBe(true)
+    selectAll?.click()
+    expect(footer.querySelector('[data-dsh-share-selection-count]')?.textContent).toBe('0 selected')
 
     runtime.cancelSelection('session-1')
     expect(disposeLocale).toHaveBeenCalledOnce()
     runtime.dispose()
     expect(disposeLocale).toHaveBeenCalledOnce()
+  })
+
+  it('英文工具栏随对话面板宽度切换布局，按钮和计数保持单行', () => {
+    const fixture = createConversation()
+    addTurn(fixture, 'one', 1)
+    let resize!: (width: number) => void
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(notify: (entries: Partial<ResizeObserverEntry>[]) => void) {
+        resize = width => notify([{ target: fixture.scroll, contentRect: new DOMRect(0, 0, width, 600) }])
+      }
+      observe() {}
+      disconnect() {}
+    })
+    const runtime = createShareRuntime(document, { getLocale: () => 'en' })
+    clickHeaderShare(runtime, fixture.source)
+    const inner = fixture.scroll.querySelector('[data-dsh-share-selection-footer-inner]')!
+    const all = inner.querySelector('[data-dsh-share-select-all]')!
+    const count = inner.querySelector('[data-dsh-share-selection-count]')!
+    for (const width of [1024, 650, 320, 1024]) {
+      resize(width)
+      expect(getComputedStyle(inner).display).toBe(width === 1024 ? 'flex' : 'grid')
+      expect(getComputedStyle(all).whiteSpace).toBe('nowrap')
+      expect(getComputedStyle(count).whiteSpace).toBe('nowrap')
+    }
+    runtime.dispose()
   })
 
   it('运行时重复释放不会报错', () => {
@@ -399,7 +444,7 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
-  it('进入官网式选择模式后默认全选，每轮问题和回答各放一个联动选择框', () => {
+  it('进入官网式选择模式后默认全选，每轮问题和回答各放一个联动选择框', async () => {
     const fixture = createConversation()
     addTurn(fixture, 'first', 1)
     addTurn(fixture, 'second', 2)
@@ -448,12 +493,12 @@ describe('分享按钮运行时', () => {
     expect(footer.textContent).toContain('全选')
     expect(footer.textContent).toContain('已选择 2 组对话')
     expect(getComputedStyle(footer).height).toBe('66px')
-    const markdown = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-download]')
+    const markdown = await getDownloadButton(footer)
     const create = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
-    expect(markdown?.ariaLabel).toBe('下载')
-    expect(markdown?.querySelector('[data-dsh-share-label="wide"]')?.textContent).toBe('下载')
-    expect(markdown?.querySelector('[data-dsh-share-label="compact"]')?.textContent).toBe('下载')
-    expect(markdown?.parentElement?.nextElementSibling).toBe(create)
+    expect(markdown.ariaLabel).toBe('下载 Markdown')
+    expect(markdown.querySelector('[data-official-download-icon]')).not.toBeNull()
+    expect(markdown.textContent).toBe('')
+    expect(markdown.closest('[data-dsh-share-selection-actions]')?.nextElementSibling).toBe(create)
     expect(create?.ariaLabel).toBe('生成分享图片')
     expect(create?.querySelector('[data-dsh-share-label="wide"]')?.textContent).toBe('生成分享图片')
     expect(create?.querySelector('[data-dsh-share-label="compact"]')?.textContent).toBe('生成图片')
@@ -482,7 +527,7 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
-  it('点击问题或回答正文会切换整组选择，并阻止原内容交互穿透', () => {
+  it('点击问题或回答正文会切换整组选择，并阻止原内容交互穿透', async () => {
     const fixture = createConversation()
     addTurn(fixture, 'first', 1, true)
     addTurn(fixture, 'second', 2)
@@ -515,6 +560,7 @@ describe('分享按钮运行时', () => {
     expect(runtime.selectionFor('session-1').getSnapshot()).toMatchObject({ count: 2 })
     expect([...firstPair].every(button => button.getAttribute('aria-checked') === 'true')).toBe(true)
 
+    await getDownloadButton(fixture.scroll)
     ;(fixture.scroll.querySelector('[data-dsh-share-selection-cancel]') as HTMLButtonElement).click()
     expect(fixture.scroll.querySelector('[data-dsh-share-select-content]')).toBeNull()
 
@@ -649,7 +695,7 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
-  it('支持单组取消、全选与清空，并在零选择时禁用生成按钮', () => {
+  it('支持单组取消、全选与清空，并在零选择时禁用生成按钮', async () => {
     const fixture = createConversation()
     addTurn(fixture, 'first', 1)
     addTurn(fixture, 'second', 2)
@@ -661,7 +707,7 @@ describe('分享按钮运行时', () => {
     )
     const first = firstPair[1]
     const selectAll = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-select-all]')
-    const markdown = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-download]')
+    const markdown = await getDownloadButton(fixture.scroll)
     const create = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
     first?.click()
     expect(runtime.selectionFor('session-1').getSnapshot()).toMatchObject({
@@ -682,7 +728,7 @@ describe('分享按钮运行时', () => {
       allSelected: false,
       count: 0,
     })
-    expect(markdown?.disabled).toBe(true)
+    await vi.waitFor(() => expect(markdown.disabled).toBe(true))
     expect(create?.disabled).toBe(true)
     expect(getComputedStyle(create as HTMLElement).opacity).toBe('0.45')
 
@@ -719,12 +765,9 @@ describe('分享按钮运行时', () => {
     ;(fixture.scroll.querySelector('[data-turn-id="1"]') as HTMLButtonElement).click()
     ;(fixture.scroll.querySelector('[data-turn-id="3"]') as HTMLButtonElement).click()
 
-    const markdownButton = fixture.scroll.querySelector(
-      '[data-dsh-share-selection-download]',
-    ) as HTMLButtonElement
+    const markdownButton = await getDownloadButton(fixture.scroll)
     expect(markdownButton.disabled).toBe(false)
     markdownButton.click()
-    expect(markdownButton.disabled).toBe(true)
     await vi.waitFor(() => expect(createdBlobs.some(blob => blob.type.startsWith('text/markdown'))).toBe(true))
     expect(downloadedFilename).toBe('dsh-测试对话.md')
     await vi.waitFor(() => expect(markdownButton.disabled).toBe(false))
@@ -736,10 +779,9 @@ describe('分享按钮运行时', () => {
     htmlOption.click()
     await vi.waitFor(() => expect(fixture.scroll.querySelector('[data-dsh-share-format-trigger]')!.textContent).toBe('HTML'))
     markdownButton.click()
-    expect(markdownButton.disabled).toBe(true)
     await vi.waitFor(() => expect(downloadedFilename).toBe('dsh-测试对话.html'))
     expect(createdBlobs.some(blob => blob.type.startsWith('text/html'))).toBe(true)
-    expect(markdownButton.disabled).toBe(false)
+    await vi.waitFor(() => expect(markdownButton.disabled).toBe(false))
 
     ;(fixture.scroll.querySelector('[data-dsh-share-selection-create]') as HTMLButtonElement).click()
 
@@ -805,9 +847,7 @@ describe('分享按钮运行时', () => {
     // 滚动卸载原消息后，已刷新的快照仍应可以导出。
     prompt.remove()
 
-    const downloadButton = fixture.scroll.querySelector<HTMLButtonElement>(
-      '[data-dsh-share-selection-download]',
-    )!
+    const downloadButton = await getDownloadButton(fixture.scroll)
     downloadButton.click()
     await vi.waitFor(() => {
       expect(createdBlobs.some(blob => blob.type.startsWith('text/markdown'))).toBe(true)
@@ -898,23 +938,68 @@ describe('分享按钮运行时', () => {
     runtime.dispose()
   })
 
-  it('取消选择模式会完整清理选择界面并保持当前位置', () => {
+  it.each(['点击取消', '按 Esc'])('%s 会完整清理选择界面并保持当前位置', async (method) => {
     const fixture = createConversation()
     addTurn(fixture, 'first', 1)
     const runtime = createShareRuntime(document)
     clickHeaderShare(runtime, fixture.source)
+    await getDownloadButton(fixture.scroll)
     fixture.scroll.scrollTop = 246
 
-    ;(fixture.scroll.querySelector('[data-dsh-share-selection-cancel]') as HTMLButtonElement).click()
+    const cancel = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-cancel]')!
+    if (method === '点击取消') cancel.click()
+    else expect(pressEscape(cancel).defaultPrevented).toBe(true)
 
     expect(runtime.selectionFor('session-1').getSnapshot()).toMatchObject({ active: false, count: 0, total: 0 })
     expect(fixture.scroll.querySelector('[data-dsh-share-selection-footer]')).toBeNull()
     expect(fixture.scroll.querySelector('[data-dsh-share-turn-select]')).toBeNull()
     expect(fixture.scroll.hasAttribute('data-dsh-share-selection')).toBe(false)
     expect(fixture.scroll.scrollTop).toBe(246)
+    expect(pressEscape().defaultPrevented).toBe(false)
     expect(getComputedStyle(fixture.root.querySelector('[data-composer-seat]') as HTMLElement).visibility).not.toBe('hidden')
 
     runtime.dispose()
+  })
+
+  it('菜单、预览和已消费的 Esc 不退出选择；返回选择后仅消费一次', async () => {
+    const fixture = createConversation()
+    addTurn(fixture, 'one', 1)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+    const button = await getDownloadButton(fixture.scroll)
+    const trigger = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-format-trigger]')!
+    trigger.click()
+    await vi.waitFor(() => expect(trigger.ariaExpanded).toBe('true'))
+    expect(pressEscape(trigger).defaultPrevented).toBe(false)
+    trigger.click()
+    await vi.waitFor(() => expect(trigger.ariaExpanded).toBe('false'))
+    trigger.addEventListener('keydown', event => event.preventDefault(), { once: true })
+    pressEscape(trigger)
+    const dialog = document.createElement('dialog')
+    dialog.open = true
+    document.body.append(dialog)
+    expect(pressEscape(button).defaultPrevented).toBe(false)
+    expect(runtime.selectionFor('session-1').getSnapshot()).toMatchObject({ active: true, count: 1 })
+    dialog.remove()
+    expect(pressEscape(button).defaultPrevented).toBe(true)
+    expect(pressEscape().defaultPrevented).toBe(false)
+    runtime.dispose()
+  })
+
+  it('组合键、输入法、长按、其他会话和卸载后的 Esc 留给宿主', () => {
+    const fixture = createConversation()
+    const other = createConversation()
+    addTurn(fixture, 'one', 1)
+    const runtime = createShareRuntime(document)
+    clickHeaderShare(runtime, fixture.source)
+    for (const init of [{ isComposing: true }, { repeat: true }, { shiftKey: true },
+      { altKey: true }, { metaKey: true }, { ctrlKey: true }, { key: 'Enter' }]) {
+      expect(pressEscape(fixture.source, init).defaultPrevented).toBe(false)
+    }
+    expect(pressEscape(other.source).defaultPrevented).toBe(false)
+    expect(runtime.selectionFor('session-1').getSnapshot().active).toBe(true)
+    runtime.dispose()
+    expect(pressEscape(fixture.source).defaultPrevented).toBe(false)
   })
 
   it('点击单轮按钮后进入多选模式，仅预选当前问答组', async () => {

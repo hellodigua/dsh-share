@@ -1,4 +1,11 @@
-import { createElement, Fragment, type ReactElement, type ReactNode } from 'react'
+import { cloneElement, createElement, Fragment, type ReactElement, type ReactNode } from 'react'
+
+export const modalSelector = '[role="dialog"][aria-modal="true"], [data-menu-popup], [role="menu"]'
+
+/** 单测模拟宿主输入法保护，完整的组合键生命周期由宿主实现。 */
+export function observeComposition() {
+  return { guards: (event: KeyboardEvent) => event.isComposing || event.keyCode === 229, dispose() {} }
+}
 
 /** 单测用可识别节点代替官方图标，避免依赖 DSH 仓库。 */
 export function IconShareOutlineRegular({ size = 16 }: { size?: number }): ReactElement {
@@ -9,9 +16,14 @@ export function IconCheckOutline16({ size = 16 }: { size?: number }): ReactEleme
   return createElement('svg', { 'data-official-check-icon': '', height: size, width: size })
 }
 
-/** 单测只关心 Tooltip 收到的属性；真实交互由 DSH 官方组件负责。 */
-export function Tooltip({ children }: { children: ReactElement }): ReactElement {
-  return children
+/** 标记宿主下载图标，便于区分下载和展开操作。 */
+export function IconDownloadOutlineRegular({ size = 16 }: { size?: number }): ReactElement {
+  return createElement('svg', { 'data-official-download-icon': '', height: size, width: size })
+}
+
+/** 暴露传给宿主的提示内容，实际悬停交互由官方组件负责。 */
+export function Tooltip({ children, label }: { children: ReactElement<{ 'data-tooltip'?: string }>, label: string }): ReactElement {
+  return cloneElement(children, { 'data-tooltip': label })
 }
 
 export const IconChevronDownOutlineRegular = IconShareOutlineRegular

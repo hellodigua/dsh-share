@@ -1,4 +1,5 @@
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
+import { modalSelector, observeComposition } from '@deepseek-ai/dsh-client-ui-primitives/client'
 import { createShareCard } from './card.ts'
 import {
   selectedTurnsToShareMessages,
@@ -13,7 +14,7 @@ import {
 import { getDocumentLocale, t, type ShareLocale } from './i18n.ts'
 import { createShareMarkdownDownload } from './markdown.ts'
 import { createShareHtml } from './html.ts'
-import { mountDownloadFormat, type DownloadFormat } from './download-format.ts'
+import { mountDownloadFormat } from './download-format.ts'
 import {
   PreviewDialog,
   downloadMarkdownFile,
@@ -58,6 +59,7 @@ interface SessionSelection extends ObservableSnapshot<ShareSelectionSnapshot> {
   title?: string
   available: Map<string, SelectableTurn>
   contentClickHandler?: EventListener
+  disposeEscape?: () => void
   dirtySnapshotTurns: Set<string>
   footer?: HTMLElement
   downloadFormat?: ReturnType<typeof mountDownloadFormat>
@@ -250,8 +252,6 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       const all = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-select-all]')
       const allLabel = controller.footer.querySelector<HTMLElement>('[data-dsh-share-select-all-label]')
       const count = controller.footer.querySelector<HTMLElement>('[data-dsh-share-selection-count]')
-      const cancel = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-cancel]')
-      const download = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-download]')
       const create = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
       if (all) {
         all.setAttribute('aria-checked', String(controller.snapshot.allSelected))
@@ -261,15 +261,10 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       const nextCount = strings.selectedCount(controller.selected.size)
       // footer 位于被观察的会话区域内；仅在文案变化时写入，避免自身触发 MutationObserver 循环。
       if (count && count.textContent !== nextCount) count.textContent = nextCount
-      if (cancel && cancel.textContent !== strings.cancelSelection) cancel.textContent = strings.cancelSelection
-      if (download) updateResponsiveLabel(download, strings.downloadFile, strings.downloadFile)
       if (create) {
         updateResponsiveLabel(create, strings.createSelection, strings.createSelectionCompact)
       }
-      if (download) {
-        download.disabled = controller.selected.size === 0 || download.dataset.busy === 'true'
-        controller.downloadFormat?.update(currentLocale(), download.disabled)
-      }
+      controller.downloadFormat?.update(currentLocale(), controller.selected.size === 0)
       if (create) create.disabled = controller.selected.size === 0
     }
   }
@@ -305,6 +300,8 @@ export function createShareRuntime(document: Document, options: InstallOptions =
   const cleanupSelectionDom = (controller: SessionSelection): void => {
     const scroll = controller.scroll
     const scrollTop = scroll?.scrollTop
+    controller.disposeEscape?.()
+    controller.disposeEscape = undefined
     controller.observer?.disconnect()
     controller.observer = undefined
     controller.resizeObserver?.disconnect()
@@ -537,10 +534,6 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     const count = document.createElement('span')
     count.dataset.dshShareSelectionCount = ''
 
-    const cancel = makeButton(document, 'dshShareSelectionCancel')
-    cancel.textContent = strings.cancelSelection
-    cancel.addEventListener('click', () => resetSelection(controller))
-
     const create = makeButton(document, 'dshShareSelectionCreate')
     appendResponsiveLabel(
       document,
@@ -557,29 +550,17 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       void renderContent(messages, activeGroupCount)
     })
 
-    const downloadGroup = document.createElement('div')
-    downloadGroup.dataset.dshShareDownloadGroup = ''
-    const download = makeButton(document, 'dshShareSelectionDownload')
-    appendResponsiveLabel(document, download, strings.downloadFile, strings.downloadFile)
-    const formatMount = document.createElement('span')
-    let format: DownloadFormat = 'markdown'
-    controller.downloadFormat = mountDownloadFormat(formatMount, value => { format = value })
-    controller.downloadFormat.update(currentLocale(), controller.selected.size === 0)
-    downloadGroup.append(download, formatMount)
+    const actions = document.createElement('div')
+    actions.dataset.dshShareSelectionActions = ''
     const htmlStatus = document.createElement('span')
     htmlStatus.role = 'status'
     htmlStatus.dataset.dshShareHtmlStatus = ''
-    download.addEventListener('click', async () => {
-      if (download.dataset.busy === 'true') return
+    controller.downloadFormat = mountDownloadFormat(actions, () => resetSelection(controller), async selectedFormat => {
       const messages = selectedTurnsToShareMessages(controller.selected.values())
       if (!messages.length) return
       const locale = currentLocale()
       const title = controller.title
-      const selectedFormat = format
       const settings = ensureDialog().settings
-      download.dataset.busy = 'true'
-      download.disabled = true
-      controller.downloadFormat?.update(locale, true)
       htmlStatus.textContent = t(locale)[selectedFormat === 'markdown' ? 'markdownExporting' : 'htmlExporting']
       try {
         if (selectedFormat === 'markdown') {
@@ -597,13 +578,9 @@ export function createShareRuntime(document: Document, options: InstallOptions =
         if (footer.isConnected) {
           htmlStatus.textContent = t(currentLocale())[selectedFormat === 'markdown' ? 'markdownExportFailed' : 'htmlExportFailed']
         }
-      } finally {
-        delete download.dataset.busy
-        download.disabled = controller.selected.size === 0
-        if (controller.footer === footer) controller.downloadFormat?.update(currentLocale(), download.disabled)
       }
     })
-    inner.append(selectAll, divider, count, cancel, downloadGroup, create, htmlStatus)
+    inner.append(selectAll, divider, count, actions, create, htmlStatus)
     footer.append(inner)
     return footer
   }
@@ -768,9 +745,32 @@ export function createShareRuntime(document: Document, options: InstallOptions =
       toggleSelection(controller, content.dataset.dshShareSelectTurnId ?? '')
     }
     scroll.addEventListener('click', controller.contentClickHandler)
+    const composition = observeComposition(document)
+    // 菜单在捕获阶段处理 Esc；这里只消费当前会话的退出操作，避免计入宿主的双击 Esc。
+    const onEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.repeat || composition.guards(event)
+        || event.ctrlKey || event.altKey || event.metaKey || event.shiftKey) return
+      if (!controller.footer?.isConnected || scroll.closest('[hidden], [inert], [aria-hidden="true"]')
+        || document.querySelector(`dialog[open], ${modalSelector}`)) return
+      const target = event.target instanceof Element ? event.target : document.activeElement
+      if (target && target !== document.body && target !== document.documentElement
+        && (!(root ?? scroll).contains(target)
+          || target.closest('input, textarea, select, [contenteditable="true"], [contenteditable=""], .xterm'))) return
+      event.preventDefault()
+      resetSelection(controller)
+    }
+    document.addEventListener('keydown', onEscape)
+    controller.disposeEscape = () => {
+      document.removeEventListener('keydown', onEscape)
+      composition.dispose()
+    }
     const ResizeObserverConstructor = document.defaultView?.ResizeObserver
     if (ResizeObserverConstructor) {
-      controller.resizeObserver = new ResizeObserverConstructor(() => scheduleRefresh(controller))
+      controller.resizeObserver = new ResizeObserverConstructor(entries => {
+        const pane = entries.find(entry => entry.target === scroll)
+        if (pane) controller.footer?.toggleAttribute('data-dsh-share-compact', pane.contentRect.width <= 720)
+        scheduleRefresh(controller)
+      })
       controller.resizeObserver.observe(scroll)
     }
     publishSelection(controller, true)
