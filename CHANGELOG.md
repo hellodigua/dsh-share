@@ -2,6 +2,17 @@
 
 本文件记录 `dsh-share` 面向用户的重要变更。
 
+## [0.7.0] - 2026-12-21
+
+### 新增
+
+- 支持仅导出 Agent 回复。点击“已选 X 组 · 完整问答”切换为“仅 Agent 回复”，导出的 PNG、Markdown 和 HTML 会排除用户提问、追问及其附件。（[#40](https://github.com/hellodigua/dsh-share/issues/40)）
+- “仅 Agent 回复”和“不展示过程”可独立设置。选择工具栏与图片预览同步显示设置，并记住上次的选择。（[#45](https://github.com/hellodigua/dsh-share/pull/45)）
+
+### 修复
+
+- 修复会话顶栏的分享图标与相邻按钮颜色不一致的问题，浅色和深色主题下均跟随宿主配色。（[#43](https://github.com/hellodigua/dsh-share/issues/43)）
+
 ## [0.6.5] - 2026-12-21
 
 ### 改进
