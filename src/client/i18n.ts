@@ -15,6 +15,11 @@ export interface Translation {
   createSelectionCompact: string
   selectAll: string
   selectedCount(count: number): string
+  exportContent: string
+  fullConversation: string
+  agentOnly: string
+  repliesOnly: string
+  noReplies: string
   selectTurn: string
   unselectTurn: string
   loading: string
@@ -74,7 +79,12 @@ export function t(locale: ShareLocale): Translation {
       createSelection: '生成分享图片',
       createSelectionCompact: '生成图片',
       selectAll: '全选',
-      selectedCount: count => `已选择 ${count} 组对话`,
+      selectedCount: count => `已选 ${count} 组`,
+      exportContent: '导出内容',
+      fullConversation: '完整问答',
+      agentOnly: '仅 Agent 回复',
+      repliesOnly: '仅回复',
+      noReplies: '没有可导出的回复，请调整导出内容或选择其他对话。',
       selectTurn: '选择这组对话',
       unselectTurn: '取消选择这组对话',
       loading: '正在生成图片…',
@@ -130,6 +140,11 @@ export function t(locale: ShareLocale): Translation {
     createSelectionCompact: 'Image',
     selectAll: 'Select all',
     selectedCount: count => `${count} selected`,
+    exportContent: 'Export content',
+    fullConversation: 'Full Q&A',
+    agentOnly: 'Agent replies only',
+    repliesOnly: 'Replies only',
+    noReplies: 'No replies to export. Change the export options or select another conversation.',
     selectTurn: 'Select this conversation group',
     unselectTurn: 'Unselect this conversation group',
     loading: 'Generating image…',

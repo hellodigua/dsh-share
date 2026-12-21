@@ -29,13 +29,18 @@ export function Tooltip({ children, label }: { children: ReactElement<{ 'data-to
 export const IconChevronDownOutlineRegular = IconShareOutlineRegular
 
 /** 测试格式选择的数据契约；宿主菜单的定位和键盘行为由真实组件验收。 */
-export function Menu({ anchor, open, items, onSelect }: {
+export function Menu({ anchor, open, items, onSelect, selectedId, selectedIds }: {
   anchor: ReactNode
   open: boolean
-  items: { id: string, label: ReactNode }[]
+  items: ({ id: string, label: ReactNode } | { id: string, type: 'separator' | 'label' })[]
+  selectedId?: string
+  selectedIds?: string[]
   onSelect(id: string): void
 }) {
   return createElement(Fragment, null, anchor, open ? createElement('div', { role: 'menu' },
-    items.map(item => createElement('button', { key: item.id, role: 'menuitem', onClick: () => onSelect(item.id) }, item.label)),
+    items.map(item => 'type' in item ? null : createElement('button', {
+      key: item.id, role: 'menuitem', onClick: () => onSelect(item.id),
+      'aria-checked': selectedId === item.id || !!selectedIds?.includes(item.id),
+    }, item.label)),
   ) : null)
 }

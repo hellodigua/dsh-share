@@ -11,6 +11,11 @@ export interface Translation {
     createSelectionCompact: string;
     selectAll: string;
     selectedCount(count: number): string;
+    exportContent: string;
+    fullConversation: string;
+    agentOnly: string;
+    repliesOnly: string;
+    noReplies: string;
     selectTurn: string;
     unselectTurn: string;
     loading: string;

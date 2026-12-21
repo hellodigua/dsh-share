@@ -30,6 +30,7 @@ export declare class PreviewDialog {
     private readonly downloadAllButton;
     private readonly directSingleTurnInput;
     private readonly hideProcessInput;
+    private readonly agentOnlyInput;
     private readonly choiceButtons;
     private readonly storage?;
     private currentSettings;
@@ -46,6 +47,8 @@ export declare class PreviewDialog {
     private readonly pageLabel;
     constructor(document: Document, options: PreviewDialogOptions);
     get settings(): ShareSettings;
+    /** 两处内容开关共用同一设置；切换范围时立即丢弃旧图片，避免误导出。 */
+    setContentOptions(options: Partial<Pick<ShareSettings, 'hideProcess' | 'agentOnly'>>): void;
     get directSingleTurn(): boolean;
     /** 弹窗会跨语言切换复用；每次显示前都从 DSH 官方 locale 刷新静态文案。 */
     private updateCopy;
@@ -55,7 +58,7 @@ export declare class PreviewDialog {
     /** 先在独立 img 中完成解码，再原位替换当前预览，避免出现空白帧。 */
     showResult(result: Blob | Blob[], isCurrent?: () => boolean): Promise<boolean>;
     private selectPage;
-    showError(preservePreview?: boolean): void;
+    showError(preservePreview?: boolean, message?: string): void;
     private waitForImage;
     private nextFrame;
     destroy(): void;

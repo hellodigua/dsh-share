@@ -74,7 +74,7 @@ export function createShareMarkdown(
   locale: 'zh' | 'en',
   settings: ShareSettings,
 ): string {
-  return renderMarkdown(cloneShareMessages(messages, locale, settings.hideProcess), locale)
+  return renderMarkdown(cloneShareMessages(messages, locale, settings), locale)
 }
 
 /** 下载时先在消息副本里内嵌临时图片，再生成 Markdown 并报告缺图数量。 */
@@ -84,7 +84,7 @@ export async function createShareMarkdownDownload(
   settings: ShareSettings,
 ): Promise<{ markdown: string, missingImages: number }> {
   const imageEmbedder = new ShareImageEmbedder()
-  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
+  const snapshots = cloneShareMessages(messages, locale, settings)
   for (const message of snapshots) {
     for (const element of message.elements) {
       for (const image of element.querySelectorAll('img')) {
