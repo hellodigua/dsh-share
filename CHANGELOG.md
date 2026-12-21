@@ -2,6 +2,18 @@
 
 本文件记录 `dsh-share` 面向用户的重要变更。
 
+## [0.6.5] - 2026-12-21
+
+### 改进
+
+- 按 `Esc` 可退出选择模式。格式菜单或图片预览打开时，按 `Esc` 只关闭菜单或预览，保留已选对话。
+- 在左侧菜单选择 Markdown 或 HTML，点击右侧下载图标即可保存。悬停或用键盘聚焦图标时会提示当前下载格式。（[#42](https://github.com/hellodigua/dsh-share/pull/42)）
+
+### 修复
+
+- 修复英文界面下选择工具栏的“全选”和已选数量换行、对话面板较窄时按钮越界的问题。（[#40](https://github.com/hellodigua/dsh-share/issues/40)）
+- 修复导出 PNG 时，部分行内代码的最后一个字符单独换行的问题。（[#39](https://github.com/hellodigua/dsh-share/issues/39)）
+
 ## [0.6.4] - 2026-12-17
 
 ### 改进
