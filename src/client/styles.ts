@@ -53,7 +53,7 @@ div:has([data-dsh-share-button]) > span { order: 2; }
   background: transparent;
   border: 0;
   border-radius: var(--dsw-radius-sm, 6px);
-  color: var(--dsw-alias-label-primary, currentColor);
+  color: var(--dsw-alias-label-secondary, currentColor);
   cursor: pointer;
   display: inline-flex;
   height: 34px;
