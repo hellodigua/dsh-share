@@ -31,21 +31,24 @@ describe('分享图片设置', () => {
       width: 'tablet',
       fontSize: 'normal',
       hideProcess: false,
+      agentOnly: false,
     })
   })
 
   it('保存有效偏好，并忽略无效的历史值', () => {
     const storage = createMemoryStorage()
-    saveShareSettings(storage, { width: 'desktop', fontSize: 'xlarge', hideProcess: true })
+    saveShareSettings(storage, { width: 'desktop', fontSize: 'xlarge', hideProcess: true, agentOnly: true })
     expect(loadShareSettings(storage)).toEqual({
       width: 'desktop',
       fontSize: 'xlarge',
       hideProcess: true,
+      agentOnly: true,
     })
 
     storage.setItem('dsh-share.width', 'unknown')
     storage.setItem('dsh-share.font-size', 'tiny')
     storage.setItem('dsh-share.hide-process', 'invalid')
+    storage.setItem('dsh-share.agent-only', 'invalid')
     expect(loadShareSettings(storage)).toEqual(DEFAULT_SHARE_SETTINGS)
   })
 

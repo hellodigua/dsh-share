@@ -378,7 +378,7 @@ describe('分享按钮运行时', () => {
     expect([...fixture.scroll.querySelectorAll<HTMLButtonElement>('[data-dsh-share-turn-select]')]
       .every(button => button.ariaLabel === 'Unselect this conversation group')).toBe(true)
     selectAll?.click()
-    expect(footer.querySelector('[data-dsh-share-selection-count]')?.textContent).toBe('0 selected')
+    await vi.waitFor(() => expect(footer.querySelector('[data-dsh-share-selection-count]')?.textContent).toBe('0 selected'))
 
     runtime.cancelSelection('session-1')
     expect(disposeLocale).toHaveBeenCalledOnce()
@@ -386,7 +386,7 @@ describe('分享按钮运行时', () => {
     expect(disposeLocale).toHaveBeenCalledOnce()
   })
 
-  it('英文工具栏随对话面板宽度切换布局，按钮和计数保持单行', () => {
+  it('英文工具栏随对话面板宽度切换布局，按钮和计数保持单行', async () => {
     const fixture = createConversation()
     addTurn(fixture, 'one', 1)
     let resize!: (width: number) => void
@@ -400,6 +400,7 @@ describe('分享按钮运行时', () => {
     const runtime = createShareRuntime(document, { getLocale: () => 'en' })
     clickHeaderShare(runtime, fixture.source)
     const inner = fixture.scroll.querySelector('[data-dsh-share-selection-footer-inner]')!
+    await getDownloadButton(fixture.scroll)
     const all = inner.querySelector('[data-dsh-share-select-all]')!
     const count = inner.querySelector('[data-dsh-share-selection-count]')!
     for (const width of [1024, 650, 320, 1024]) {
@@ -491,9 +492,9 @@ describe('分享按钮运行时', () => {
     const footer = fixture.scroll.querySelector('[data-dsh-share-selection-footer]') as HTMLElement
     expect(footer).not.toBeNull()
     expect(footer.textContent).toContain('全选')
-    expect(footer.textContent).toContain('已选择 2 组对话')
     expect(getComputedStyle(footer).height).toBe('66px')
     const markdown = await getDownloadButton(footer)
+    expect(footer.textContent).toContain('已选 2 组')
     const create = footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
     expect(markdown.ariaLabel).toBe('下载 Markdown')
     expect(markdown.querySelector('[data-official-download-icon]')).not.toBeNull()
@@ -1032,8 +1033,8 @@ describe('分享按钮运行时', () => {
     expect(checkboxes).toHaveLength(6)
     expect([...checkboxes].filter(button => button.getAttribute('aria-checked') === 'true')
       .map(button => button.dataset.dshShareTurnSelectKind)).toEqual(['question', 'answer'])
-    expect(fixture.scroll.querySelector('[data-dsh-share-selection-count]')?.textContent)
-      .toBe('已选择 1 组对话')
+    await vi.waitFor(() => expect(fixture.scroll.querySelector('[data-dsh-share-selection-count]')?.textContent)
+      .toBe('已选 1 组'))
     expect(renderImage).not.toHaveBeenCalled()
     expect(document.querySelector('[data-dsh-share-dialog]')).toBeNull()
 
@@ -1164,6 +1165,52 @@ describe('分享按钮运行时', () => {
     expect(window.localStorage.getItem('dsh-share.width')).toBe('desktop')
     expect(window.localStorage.getItem('dsh-share.font-size')).toBe('large')
 
+    runtime.dispose()
+  })
+
+  it('导出内容与图片预览双向同步，切换范围立即撤下旧图并保留过程偏好', async () => {
+    Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: vi.fn(() => 'blob:scope') })
+    Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: vi.fn() })
+    const fixture = createConversation()
+    addTurn(fixture, 'scope', 1, true)
+    const renders: string[] = []
+    const runtime = createShareRuntime(document, { renderImage: async element => {
+      renders.push(element.textContent ?? '')
+      return new Blob(['png'], { type: 'image/png' })
+    } })
+    clickHeaderShare(runtime, fixture.source)
+    await getDownloadButton(fixture.scroll)
+    const trigger = fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-content-trigger]')!
+    expect(trigger.textContent).toContain('完整问答')
+    for (const label of ['仅 Agent 回复', '不展示过程']) {
+      trigger.click()
+      const item = await vi.waitFor(() => {
+        const items = Array.from(fixture.scroll.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'))
+        const target = items.find(button => button.textContent === label)
+        expect(target).toBeDefined()
+        return target!
+      })
+      item.click()
+      await vi.waitFor(() => expect(trigger.getAttribute('aria-expanded')).toBe('false'))
+    }
+    expect(trigger.textContent).toContain('仅回复')
+    expect(window.localStorage.getItem('dsh-share.agent-only')).toBe('true')
+    fixture.scroll.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')!.click()
+    const image = document.querySelector<HTMLImageElement>('[data-dsh-share-preview]')!
+    await vi.waitFor(() => expect(image.src).toBe('blob:scope'))
+    expect(renders[0]).toContain('最终回答 scope')
+    expect(renders[0]).not.toMatch(/问题|Think|Bash/)
+    const toggle = document.querySelector<HTMLInputElement>('[data-dsh-share-agent-only]')!
+    expect(toggle.checked).toBe(true)
+    toggle.click()
+    expect(image.hasAttribute('src')).toBe(false)
+    expect(document.querySelector<HTMLButtonElement>('[data-dsh-share-download]')!.disabled).toBe(true)
+    expect(document.querySelector<HTMLButtonElement>('[data-dsh-share-copy]')!.disabled).toBe(true)
+    await vi.waitFor(() => expect(renders[1]).toContain('问题 scope'))
+    expect(renders[1]).not.toMatch(/Think|Bash/)
+    expect(trigger.textContent).toContain('完整问答')
+    expect(window.localStorage.getItem('dsh-share.agent-only')).toBe('false')
+    expect(window.localStorage.getItem('dsh-share.hide-process')).toBe('true')
     runtime.dispose()
   })
 

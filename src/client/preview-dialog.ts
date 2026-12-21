@@ -122,6 +122,7 @@ export class PreviewDialog {
   private readonly downloadAllButton: HTMLButtonElement
   private readonly directSingleTurnInput: HTMLInputElement
   private readonly hideProcessInput: HTMLInputElement
+  private readonly agentOnlyInput: HTMLInputElement
   private readonly choiceButtons: HTMLButtonElement[]
   private readonly storage?: Storage
   private currentSettings: ShareSettings
@@ -177,6 +178,10 @@ export class PreviewDialog {
             <input data-dsh-share-hide-process type="checkbox" />
             <span data-dsh-share-hide-process-label></span>
           </label>
+          <label class="dsh-share-dialog__toggle">
+            <input data-dsh-share-agent-only type="checkbox" />
+            <span data-dsh-share-agent-only-label></span>
+          </label>
         </div>
       </div>
       <div class="dsh-share-dialog__body">
@@ -211,6 +216,7 @@ export class PreviewDialog {
     this.downloadAllButton = dialog.querySelector('[data-dsh-share-download-all]') as HTMLButtonElement
     this.directSingleTurnInput = dialog.querySelector('[data-dsh-share-direct-single-turn]') as HTMLInputElement
     this.hideProcessInput = dialog.querySelector('[data-dsh-share-hide-process]') as HTMLInputElement
+    this.agentOnlyInput = dialog.querySelector('[data-dsh-share-agent-only]') as HTMLInputElement
 
     const widthGroup = dialog.querySelector('[data-dsh-share-width]') as HTMLElement
     const fontSizeGroup = dialog.querySelector('[data-dsh-share-font-size]') as HTMLElement
@@ -237,11 +243,13 @@ export class PreviewDialog {
     const fontSizeLabel = dialog.querySelector('[data-dsh-share-font-size-label]') as HTMLElement
     const directSingleTurnLabel = dialog.querySelector('[data-dsh-share-direct-single-turn-label]') as HTMLElement
     const hideProcessLabel = dialog.querySelector('[data-dsh-share-hide-process-label]') as HTMLElement
+    const agentOnlyLabel = dialog.querySelector('[data-dsh-share-agent-only-label]') as HTMLElement
     this.title.textContent = strings.title
     widthLabel.textContent = strings.width
     fontSizeLabel.textContent = strings.fontSize
     directSingleTurnLabel.textContent = strings.directSingleTurn
     hideProcessLabel.textContent = strings.hideProcess
+    agentOnlyLabel.textContent = strings.agentOnly
     widthGroup.ariaLabel = strings.width
     fontSizeGroup.ariaLabel = strings.fontSize
     close.textContent = '×'
@@ -268,19 +276,25 @@ export class PreviewDialog {
       saveDirectSingleTurn(this.storage, this.currentDirectSingleTurn)
       this.updateControlState()
     })
-    this.hideProcessInput.addEventListener('change', () => {
-      const next = { ...this.currentSettings, hideProcess: this.hideProcessInput.checked }
-      this.currentSettings = next
-      saveShareSettings(this.storage, next)
-      this.updateControlState()
-      this.options.onSettingsChange(this.settings)
-    })
+    this.hideProcessInput.addEventListener('change', () => this.setContentOptions({ hideProcess: this.hideProcessInput.checked }))
+    this.agentOnlyInput.addEventListener('change', () => this.setContentOptions({ agentOnly: this.agentOnlyInput.checked }))
     this.updateControlState()
     document.body.append(dialog)
   }
 
   get settings(): ShareSettings {
     return { ...this.currentSettings }
+  }
+
+  /** 两处内容开关共用同一设置；切换范围时立即丢弃旧图片，避免误导出。 */
+  setContentOptions(options: Partial<Pick<ShareSettings, 'hideProcess' | 'agentOnly'>>): void {
+    const next = { ...this.currentSettings, ...options }
+    if (next.hideProcess === this.currentSettings.hideProcess && next.agentOnly === this.currentSettings.agentOnly) return
+    this.clearImageResult()
+    this.currentSettings = next
+    saveShareSettings(this.storage, next)
+    this.updateControlState()
+    this.options.onSettingsChange(this.settings)
   }
 
   get directSingleTurn(): boolean {
@@ -305,10 +319,12 @@ export class PreviewDialog {
     const fontSizeLabel = this.element.querySelector<HTMLElement>('[data-dsh-share-font-size-label]')
     const directSingleTurnLabel = this.element.querySelector<HTMLElement>('[data-dsh-share-direct-single-turn-label]')
     const hideProcessLabel = this.element.querySelector<HTMLElement>('[data-dsh-share-hide-process-label]')
+    const agentOnlyLabel = this.element.querySelector<HTMLElement>('[data-dsh-share-agent-only-label]')
     if (widthLabel) widthLabel.textContent = strings.width
     if (fontSizeLabel) fontSizeLabel.textContent = strings.fontSize
     if (directSingleTurnLabel) directSingleTurnLabel.textContent = strings.directSingleTurn
     if (hideProcessLabel) hideProcessLabel.textContent = strings.hideProcess
+    if (agentOnlyLabel) agentOnlyLabel.textContent = strings.agentOnly
     if (widthGroup) widthGroup.ariaLabel = strings.width
     if (fontSizeGroup) fontSizeGroup.ariaLabel = strings.fontSize
     if (close) {
@@ -441,7 +457,7 @@ export class PreviewDialog {
     this.downloadButton.textContent = this.pages.length > 1 ? strings.downloadPage : strings.download
   }
 
-  showError(preservePreview = false): void {
+  showError(preservePreview = false, message?: string): void {
     const strings = t(this.options.getLocale())
     const canPreserve = preservePreview && this.blob !== undefined && this.objectUrl !== undefined
     this.element.ariaBusy = 'false'
@@ -458,7 +474,7 @@ export class PreviewDialog {
 
     this.clearImageResult()
     this.message.hidden = false
-    this.message.textContent = strings.renderFailed
+    this.message.textContent = message ?? strings.renderFailed
     this.image.hidden = true
     this.copyButton.disabled = true
     this.downloadButton.disabled = true
@@ -532,6 +548,7 @@ export class PreviewDialog {
     }
     this.directSingleTurnInput.checked = this.currentDirectSingleTurn
     this.hideProcessInput.checked = this.currentSettings.hideProcess
+    this.agentOnlyInput.checked = !!this.currentSettings.agentOnly
   }
 
   private clearResult(): void {

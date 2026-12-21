@@ -189,16 +189,24 @@ export function cloneShareMessage(
   return clone
 }
 
+/** 已选内容经筛选后没有可导出的 Agent 回复。 */
+export class NoRepliesError extends Error {}
+
 /** 按同一规则为 PNG、Markdown 和 HTML 生成可见消息副本。 */
 export function cloneShareMessages(
   messages: readonly ShareMessage[],
   locale: 'zh' | 'en',
-  hideProcess: boolean,
+  { hideProcess, agentOnly }: Pick<ShareSettings, 'hideProcess' | 'agentOnly'>,
 ): ShareMessage[] {
   const visible: ShareMessage[] = []
+  let omittedBefore = 0
   for (const message of messages) {
+    // 省略标记原本在本轮第一条提问上，过滤提问时交给下一条可见回复。
+    omittedBefore += message.omittedBefore
+    if (agentOnly && message.role === 'user') continue
     if (!hideProcess || message.role === 'user') {
-      visible.push({ ...message, elements: message.elements.map(element => cloneShareMessage(element, locale)) })
+      visible.push({ ...message, omittedBefore, elements: message.elements.map(element => cloneShareMessage(element, locale)) })
+      omittedBefore = 0
       continue
     }
 
@@ -208,10 +216,12 @@ export function cloneShareMessages(
       if (step.dataset.chatFlowKind !== 'assistant-step' || step.dataset.chatGroupPart === 'reasoning') continue
       const answer = cloneShareMessage(step, locale, true)
       if (!answer.textContent?.trim() && !answer.querySelector('img')) continue
-      visible.push({ ...message, elements: [answer] })
+      visible.push({ ...message, omittedBefore, elements: [answer] })
+      omittedBefore = 0
       break
     }
   }
+  if (agentOnly && !visible.length) throw new NoRepliesError()
   return visible
 }
 
@@ -286,7 +296,7 @@ export function createShareCard(
     wordBreak: 'break-word',
   })
 
-  const visible = cloneShareMessages(messages, locale, settings.hideProcess)
+  const visible = cloneShareMessages(messages, locale, settings)
   for (const [index, message] of visible.entries()) {
     if (message.omittedBefore > 0) {
       const omission = document.createElement('div')

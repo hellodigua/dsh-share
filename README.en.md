@@ -16,7 +16,8 @@ Adjust the image width, font size, and process visibility before downloading or 
 
 - Enters Q&A selection from the top-right action, with all groups selected by default
 - The share action below any turn opens the same selection mode with only that Q&A preselected
-- Press `Esc` or click Cancel to exit selection mode. If the format menu or image preview is open, `Esc` closes it and keeps your selection.
+- Click “X selected · Full Q&A” and choose “Agent replies only” to exclude user prompts, follow-ups, and their attachments from PNG, Markdown, and HTML. “Hide process” is independent. Both settings stay in sync with the image preview and are saved locally.
+- Press `Esc` or click Cancel to exit selection mode. If a menu or the image preview is open, `Esc` closes it and keeps your selection.
 - Shows linked checkboxes beside both the question and answer, lets you click content to select a group, and supports non-contiguous selection
 - Keeps a checkbox visible while scrolling through long content, then lets it leave at that question or answer's boundary
 - Supports image copy, PNG download, and Markdown download

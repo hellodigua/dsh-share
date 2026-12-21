@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
 
-import { describe, expect, it } from 'vitest'
-import { createShareCard } from '../src/client/card.ts'
+import { describe, expect, it, vi } from 'vitest'
+import { createShareCard, NoRepliesError } from '../src/client/card.ts'
 import { selectedTurnsToShareMessages, type ShareMessage } from '../src/client/content.ts'
 import { findTurnContent, snapshotTurnContent } from '../src/client/dom.ts'
 import { createShareHtml } from '../src/client/html.ts'
-import { createShareMarkdown } from '../src/client/markdown.ts'
+import { createShareMarkdown, createShareMarkdownDownload } from '../src/client/markdown.ts'
 import { DEFAULT_SHARE_SETTINGS } from '../src/client/settings.ts'
 
 /** 选中后清空原节点，确保导出只依赖选中时的有序快照。 */
@@ -22,8 +22,8 @@ function selectTurn(body: string, turn = 1) {
 }
 
 /** 同时检查三种格式的消息顺序，以及是否多出空白回答。 */
-async function checkExports(messages: ShareMessage[], hideProcess: boolean, expected: string, replies: number) {
-  const settings = { ...DEFAULT_SHARE_SETTINGS, hideProcess }
+async function checkExports(messages: ShareMessage[], hideProcess: boolean, expected: string, replies: number, agentOnly = false) {
+  const settings = { ...DEFAULT_SHARE_SETTINGS, hideProcess, agentOnly }
   const card = createShareCard(document, messages, 'zh', settings)
   try {
     const markdown = createShareMarkdown(messages, 'zh', settings)
@@ -52,6 +52,8 @@ describe('同轮补充提问的导出顺序', () => {
       <div data-chat-flow-kind="steering">Q3</div>
       <div data-chat-flow-kind="assistant-step" data-turn-process-answer="true">A3</div>`)
     const messages = selectedTurnsToShareMessages([turn])
+    await checkExports(messages, false, 'A0 A1 T1 A2 R2 A3', 3, true)
+    await checkExports(messages, true, 'A1 A2 A3', 3, true)
     await checkExports(messages, true, 'Q1 A1 Q2 A2 Q3 A3', 3)
     await checkExports(messages, false, 'Q1 A0 A1 T1 Q2 A2 R2 Q3 A3', 3)
   })
@@ -70,6 +72,39 @@ describe('同轮补充提问的导出顺序', () => {
     const messages = selectedTurnsToShareMessages([turn])
     await checkExports(messages, false, 'Q1 R1 T1 R2 T2 Q2 R3 A3', 2)
     await checkExports(messages, true, 'Q1 Q2 A3', 1)
+    await checkExports(messages, true, 'A3', 1, true)
+  })
+
+  it('仅回复保留跨轮省略提示，不嵌入用户附件或修改原快照', async () => {
+    const answer = '<div data-chat-flow-kind="assistant-step">A1</div>'
+    const messages = selectedTurnsToShareMessages([selectTurn(answer), selectTurn(answer, 4)])
+    messages[0]!.elements[0]!.innerHTML = '<img src="blob:private" alt="private-file">Q1'
+    const settings = { ...DEFAULT_SHARE_SETTINGS, agentOnly: true }
+    const fetchSpy = vi.spyOn(globalThis, 'fetch')
+    const card = createShareCard(document, messages, 'zh', settings)
+    try {
+      const { markdown } = await createShareMarkdownDownload(messages, 'zh', settings)
+      const { html } = await createShareHtml(document, messages, 'zh', settings)
+      expect(card.element.querySelectorAll('[data-dsh-share-omission]')).toHaveLength(1)
+      expect(card.element.querySelector('[data-dsh-share-message-group="user"]')).toBeNull()
+      for (const text of [markdown, html]) expect(text).toContain('中间省略 2 组对话')
+      for (const text of [markdown, html, card.element.innerHTML]) expect(text).not.toMatch(/Q1|private-file|blob:private/)
+      expect(fetchSpy).not.toHaveBeenCalled()
+      expect(messages[0]!.elements[0]!.textContent).toContain('Q1')
+    } finally {
+      fetchSpy.mockRestore()
+      card.dispose()
+    }
+  })
+
+  it('隐藏过程且只有推理时拒绝生成空文件', async () => {
+    const messages = selectedTurnsToShareMessages([selectTurn(
+      '<div data-chat-flow-kind="assistant-step" data-chat-group-part="reasoning">R1</div>',
+    )])
+    const settings = { ...DEFAULT_SHARE_SETTINGS, agentOnly: true, hideProcess: true }
+    expect(() => createShareCard(document, messages, 'zh', settings)).toThrow(NoRepliesError)
+    await expect(createShareMarkdownDownload(messages, 'zh', settings)).rejects.toThrow(NoRepliesError)
+    await expect(createShareHtml(document, messages, 'zh', settings)).rejects.toThrow(NoRepliesError)
   })
 
   it('连续插话和跨轮选择只在跳过完整轮次处标记省略', () => {

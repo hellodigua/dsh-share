@@ -1,6 +1,6 @@
 import type { ObservableSnapshot } from '@deepseek-ai/dsh-client-store'
 import { modalSelector, observeComposition } from '@deepseek-ai/dsh-client-ui-primitives/client'
-import { createShareCard } from './card.ts'
+import { createShareCard, NoRepliesError } from './card.ts'
 import {
   selectedTurnsToShareMessages,
   type SelectedTurn,
@@ -22,7 +22,7 @@ import {
   renderShareImage,
   type ImageRenderer,
 } from './preview-dialog.ts'
-import { loadDirectSingleTurn, type ShareSettings } from './settings.ts'
+import { loadDirectSingleTurn, loadShareSettings, type ShareSettings } from './settings.ts'
 import { STYLE_ID, STYLE_TEXT } from './styles.ts'
 
 export interface InstallOptions {
@@ -191,6 +191,17 @@ export function createShareRuntime(document: Document, options: InstallOptions =
   let renderRunning = false
   let settingsRenderTimer: number | undefined
   let dialog: PreviewDialog | undefined
+  let initialSettings: ShareSettings | undefined
+
+  /** 进入选择时只读取偏好，实际操作前无需创建预览弹窗。 */
+  const contentSettings = (): ShareSettings => {
+    if (dialog) return dialog.settings
+    try {
+      return initialSettings ??= loadShareSettings(document.defaultView?.localStorage)
+    } catch {
+      return initialSettings ??= loadShareSettings()
+    }
+  }
   const selections = new Map<string, SessionSelection>()
 
   const preserveScrollPosition = (scroll: HTMLElement, scrollTop: number): void => {
@@ -251,20 +262,16 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     if (controller.footer) {
       const all = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-select-all]')
       const allLabel = controller.footer.querySelector<HTMLElement>('[data-dsh-share-select-all-label]')
-      const count = controller.footer.querySelector<HTMLElement>('[data-dsh-share-selection-count]')
       const create = controller.footer.querySelector<HTMLButtonElement>('[data-dsh-share-selection-create]')
       if (all) {
         all.setAttribute('aria-checked', String(controller.snapshot.allSelected))
         if (all.ariaLabel !== strings.selectAll) all.ariaLabel = strings.selectAll
       }
       if (allLabel && allLabel.textContent !== strings.selectAll) allLabel.textContent = strings.selectAll
-      const nextCount = strings.selectedCount(controller.selected.size)
-      // footer 位于被观察的会话区域内；仅在文案变化时写入，避免自身触发 MutationObserver 循环。
-      if (count && count.textContent !== nextCount) count.textContent = nextCount
       if (create) {
         updateResponsiveLabel(create, strings.createSelection, strings.createSelectionCompact)
       }
-      controller.downloadFormat?.update(currentLocale(), controller.selected.size === 0)
+      controller.downloadFormat?.update(currentLocale(), controller.selected.size, contentSettings())
       if (create) create.disabled = controller.selected.size === 0
     }
   }
@@ -531,8 +538,6 @@ export function createShareRuntime(document: Document, options: InstallOptions =
 
     const divider = document.createElement('span')
     divider.dataset.dshShareSelectionDivider = ''
-    const count = document.createElement('span')
-    count.dataset.dshShareSelectionCount = ''
 
     const create = makeButton(document, 'dshShareSelectionCreate')
     appendResponsiveLabel(
@@ -555,7 +560,10 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     const htmlStatus = document.createElement('span')
     htmlStatus.role = 'status'
     htmlStatus.dataset.dshShareHtmlStatus = ''
-    controller.downloadFormat = mountDownloadFormat(actions, () => resetSelection(controller), async selectedFormat => {
+    controller.downloadFormat = mountDownloadFormat(actions, options => {
+      htmlStatus.textContent = ''
+      ensureDialog().setContentOptions(options)
+    }, () => resetSelection(controller), async selectedFormat => {
       const messages = selectedTurnsToShareMessages(controller.selected.values())
       if (!messages.length) return
       const locale = currentLocale()
@@ -574,13 +582,14 @@ export function createShareRuntime(document: Document, options: InstallOptions =
           downloadHtmlFile(document, result.html, title)
           htmlStatus.textContent = result.missingImages ? t(currentLocale()).htmlMissingImages : ''
         }
-      } catch {
+      } catch (error) {
         if (footer.isConnected) {
-          htmlStatus.textContent = t(currentLocale())[selectedFormat === 'markdown' ? 'markdownExportFailed' : 'htmlExportFailed']
+          htmlStatus.textContent = error instanceof NoRepliesError ? t(currentLocale()).noReplies
+            : t(currentLocale())[selectedFormat === 'markdown' ? 'markdownExportFailed' : 'htmlExportFailed']
         }
       }
     })
-    inner.append(selectAll, divider, count, actions, create, htmlStatus)
+    inner.append(selectAll, divider, actions, create, htmlStatus)
     footer.append(inner)
     return footer
   }
@@ -606,19 +615,24 @@ export function createShareRuntime(document: Document, options: InstallOptions =
 
   const executeRender = async (request: RenderRequest): Promise<void> => {
     const preview = ensureDialog()
-    const card = createShareCard(document, request.content, request.locale, request.settings)
+    let card: ReturnType<typeof createShareCard> | undefined
     try {
+      card = createShareCard(document, request.content, request.locale, request.settings)
       const blob = await renderImage(card.element)
       if (request.epoch === renderEpoch) {
         await preview.showResult(blob, () => request.epoch === renderEpoch)
       }
     } catch (error) {
       if (request.epoch === renderEpoch) {
+        if (error instanceof NoRepliesError) {
+          preview.showError(false, t(request.locale).noReplies)
+          return
+        }
         console.warn('[dsh-share] Failed to render conversation image', error)
         preview.showError(request.preservePreview)
       }
     } finally {
-      card.dispose()
+      card?.dispose()
     }
   }
 
@@ -682,8 +696,11 @@ export function createShareRuntime(document: Document, options: InstallOptions =
     dialog = new PreviewDialog(document, {
       getConversationTitle: () => activeTitle,
       getLocale: currentLocale,
-      onSettingsChange: () => {
-        if (activeContent) scheduleSettingsRender(activeContent, activeGroupCount)
+      onSettingsChange: settings => {
+        for (const controller of selections.values()) {
+          controller.downloadFormat?.update(currentLocale(), controller.selected.size, settings)
+        }
+        if (activeContent && dialog?.element.open) scheduleSettingsRender(activeContent, activeGroupCount)
       },
       onDismiss: () => {
         activeContent = undefined

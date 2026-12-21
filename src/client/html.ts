@@ -45,7 +45,7 @@ export async function createShareHtml(
   applyHtmlExportTheme(output.body, messages.flatMap(message => message.elements))
   output.body.append(main)
   // 在异步资源读取前固定选择内容，避免宿主更新改变导出结果。
-  const snapshots = cloneShareMessages(messages, locale, settings.hideProcess)
+  const snapshots = cloneShareMessages(messages, locale, settings)
   const imageEmbedder = new ShareImageEmbedder()
 
   /** 限时限量读取栅格图片，不携带跨站认证信息或保留资源地址。 */

@@ -37,7 +37,7 @@ describe('DSH 对话 DOM 适配', () => {
     const tail = document.querySelector<HTMLElement>('[data-turn-tail]')!
     const content = findTurnContent(tail)!
     expect(content.answers.map(item => item.id)).toEqual(['reasoning', 'tool', 'response'])
-    const visible = cloneShareMessages(turnToShareMessages(content, 1), 'zh', true)
+    const visible = cloneShareMessages(turnToShareMessages(content, 1), 'zh', { hideProcess: true })
     expect(visible[1]!.elements.map(item => item.id)).toEqual(['response'])
     const text = content.answers.map(item => cloneShareMessage(item, 'zh').textContent).join(' ')
     expect(text).toBe('思考 工具摘要 最终回答')
