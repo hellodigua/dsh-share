@@ -32,6 +32,41 @@ afterEach(() => {
 })
 
 describe('分享图片卡片', () => {
+  it('行内代码为文字单独保留宽度，不影响原消息、长文本折行或多行代码块', () => {
+    const style = document.createElement('style')
+    style.textContent = `
+      .markdown code { box-sizing: border-box; }
+      .markdown :not(pre) > code { display: inline-flex; border: .5px solid; padding: 0 5px; overflow-wrap: anywhere; }
+    ` + STYLE_TEXT
+    document.head.append(style)
+    const source = document.createElement('div')
+    source.className = 'markdown'
+    source.innerHTML = '<ul><li><code>USD</code>、<code>$21.94</code></li></ul><pre><code>first\nsecond</code></pre>'
+    document.body.append(source)
+    const card = createShareCard(document, [{ role: 'assistant', turn: 1, order: 1, omittedBefore: 0, elements: [source] }], 'zh')
+    try {
+      expect(getComputedStyle(source.querySelector('code')!).boxSizing).toBe('border-box')
+      const page = card.element.cloneNode(true) as HTMLElement
+      card.element.after(page)
+      for (const copy of [card.element, page]) {
+        const inline = copy.querySelectorAll('li code')
+        expect([...inline].map(code => code.textContent)).toEqual(['USD', '$21.94'])
+        for (const code of inline) {
+          const computed = getComputedStyle(code)
+          expect(computed.boxSizing).toBe('content-box')
+          expect(computed.display).toBe('inline-flex')
+          expect(computed.overflowWrap).toBe('anywhere')
+          expect(computed.whiteSpace).not.toBe('nowrap')
+        }
+        expect(getComputedStyle(copy.querySelector('pre code')!).boxSizing).toBe('border-box')
+        expect(copy.querySelector('pre code')!.textContent).toBe('first\nsecond')
+      }
+    } finally {
+      card.dispose()
+      style.remove()
+    }
+  })
+
   it('导出表格约束换行和单元格宽度，解除固定行高且不修改源表格', () => {
     const style = document.createElement('style')
     style.textContent = '.host-table :is(th, td, tr) { white-space: nowrap; height: 480px; }\n' + STYLE_TEXT

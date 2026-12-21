@@ -504,6 +504,10 @@ div:has([data-dsh-share-button]) > span { order: 2; }
 [data-dsh-share-card] [data-dsh-share-message] :where(pre, code, code *) {
   font-size: calc(var(--dsh-share-font-size) * .875) !important;
 }
+/* Keep fractional border rounding in the exported SVG from shrinking the text area. */
+[data-dsh-share-card] [data-dsh-share-message] code:not(pre code) {
+  box-sizing: content-box !important;
+}
 [data-dsh-share-card] [data-dsh-share-message] :where(pre) {
   max-width: 100% !important;
   overflow: visible !important;
