@@ -80,7 +80,9 @@ Run `corepack pnpm release:check` before a release. See [RELEASING.md](https://g
 
 ## Compatibility
 
-The development baseline is `@deepseek-ai/dsh 0.3.0-rc.1`, with a runtime dependency range of `^0.3.0-rc.1`; the client runs on the React 19 runtime that DSH 0.3 ships. Share actions use the official `conversation.chat.assistant-actions` and `conversation.session.header.utilities` slots, and do not scan or modify the action bar DOM. Selection mode adds checkboxes through `data-chat-flow-kind` and other stable `data-*` attributes, and does not depend on CSS Module class names; changes to the conversation structure may require a plugin update.
+Supports DSH 0.3 and 0.4 (`^0.3.0-rc.1 || ^0.4.0-alpha.1`). The development baseline is `@deepseek-ai/dsh 0.3.0-rc.1`. The client uses React 19 provided by DSH.
+
+Share actions use the official `conversation.chat.assistant-actions` and `conversation.session.header.utilities` slots, and do not scan or modify the action bar DOM. Selection mode adds checkboxes through `data-chat-flow-kind` and other stable `data-*` attributes, and does not depend on CSS Module class names; changes to the conversation structure may require a plugin update.
 
 ## Known limitations
 
