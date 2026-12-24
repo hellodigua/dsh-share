@@ -49,9 +49,9 @@ describe('DSH 插件清单', () => {
       '@deepseek-ai/dsh-client-ui-conversation',
       '@deepseek-ai/dsh-client-ui-primitives',
     ])
-    expect(packageJson.engines.dsh).toBe('^0.3.0-rc.1')
+    expect(packageJson.engines.dsh).toBe('^0.3.0-rc.1 || ^0.4.0-alpha.1')
     for (const name of packageJson.dsh.client.inject) {
-      expect(packageJson.peerDependencies[name]).toBe('^0.3.0-rc.1')
+      expect(packageJson.peerDependencies[name]).toBe(packageJson.engines.dsh)
       expect(packageJson.devDependencies[name]).toBe('0.3.0-rc.1')
     }
     const changelog = await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
@@ -66,7 +66,7 @@ describe('DSH 插件清单', () => {
       const declaration = await readFile(new URL(file, import.meta.url), 'utf8')
       expect(declaration).toContain(`from '${dependency}'`)
     }
-    expect(manifest.peerDependencies[dependency]).toBe('^0.3.0-rc.1')
+    expect(manifest.peerDependencies[dependency]).toBe(manifest.engines.dsh)
     expect(manifest.devDependencies[dependency]).toBe('0.3.0-rc.1')
     expect(manifest.peerDependenciesMeta?.[dependency]?.optional).not.toBe(true)
   })

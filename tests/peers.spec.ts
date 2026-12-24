@@ -45,6 +45,8 @@ describe('Cordis dependency compatibility', () => {
     const installed = JSON.parse(await readFile(require.resolve('@deepseek-ai/cordis/package.json'), 'utf8'))
     expect(manifest.devDependencies['@deepseek-ai/cordis']).toBe(installed.version)
     expect(satisfies(installed.version, manifest.peerDependencies['@deepseek-ai/cordis'])).toBe(true)
+    expect(satisfies('4.2.2-alpha.3', manifest.peerDependencies['@deepseek-ai/cordis'])).toBe(true)
+    expect(satisfies('4.3.0', manifest.peerDependencies['@deepseek-ai/cordis'])).toBe(false)
     expect(satisfies('4.0.2', manifest.peerDependencies['@deepseek-ai/cordis'])).toBe(false)
   })
 })
