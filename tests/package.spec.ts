@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises'
+import { satisfies } from 'semver'
 import { describe, expect, it } from 'vitest'
 
 describe('DSH 插件清单', () => {
@@ -49,9 +50,12 @@ describe('DSH 插件清单', () => {
       '@deepseek-ai/dsh-client-ui-conversation',
       '@deepseek-ai/dsh-client-ui-primitives',
     ])
-    expect(packageJson.engines.dsh).toBe('^0.3.0-rc.1 || ^0.4.0-alpha.1')
-    for (const name of packageJson.dsh.client.inject) {
-      expect(packageJson.peerDependencies[name]).toBe(packageJson.engines.dsh)
+    expect(packageJson.engines.dsh).toBe('>=0.3.0-rc.1 <1.0.0-0')
+    for (const name of [...packageJson.dsh.client.inject, '@deepseek-ai/dsh-client-store']) {
+      const range = packageJson.peerDependencies[name]
+      // npm 默认只接受显式声明了对应版本的预发布包。
+      expect(range).toBe(`${packageJson.engines.dsh} || ^0.4.0-alpha.1`)
+      expect(satisfies('0.4.0-alpha.1', range)).toBe(true)
       expect(packageJson.devDependencies[name]).toBe('0.3.0-rc.1')
     }
     const changelog = await readFile(new URL('../CHANGELOG.md', import.meta.url), 'utf8')
@@ -66,8 +70,6 @@ describe('DSH 插件清单', () => {
       const declaration = await readFile(new URL(file, import.meta.url), 'utf8')
       expect(declaration).toContain(`from '${dependency}'`)
     }
-    expect(manifest.peerDependencies[dependency]).toBe(manifest.engines.dsh)
-    expect(manifest.devDependencies[dependency]).toBe('0.3.0-rc.1')
     expect(manifest.peerDependenciesMeta?.[dependency]?.optional).not.toBe(true)
   })
 

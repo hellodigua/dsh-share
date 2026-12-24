@@ -80,7 +80,7 @@ corepack pnpm verify
 
 ## 兼容性
 
-支持 DSH 0.3 和 0.4（`^0.3.0-rc.1 || ^0.4.0-alpha.1`）。开发基线为 `@deepseek-ai/dsh 0.3.0-rc.1`，客户端使用 DSH 提供的 React 19。
+插件声明的 DSH 版本范围为 `>=0.3.0-rc.1 <1.0.0-0`，涵盖从 0.3.0-rc.1 起的 0.x 版本（含预发布版）。开发基线为 `@deepseek-ai/dsh 0.3.0-rc.1`，客户端使用 DSH 提供的 React 19。
 
 分享入口使用官方 `conversation.chat.assistant-actions` 和 `conversation.session.header.utilities` 插槽，不扫描或修改按钮栏 DOM。多选模式通过 `data-chat-flow-kind` 等稳定的 `data-*` 属性添加选择框，不依赖 CSS Module 生成的类名；DSH 调整对话结构后可能需要同步适配。
 
